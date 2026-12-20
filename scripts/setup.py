@@ -97,8 +97,10 @@ def main() -> int:
     ## PyPI版1.0.5はtorch<=2.0.0を要求し、Tensor入力にも未対応で
     ## encode_wavが落ちる。開発PCで動作確認済みのSesameAILabs版
     ## （torch>=2.4.0、Tensor対応）をコミット固定でGitから入れる。
-    ## 依存はNeMo一式等で入るため--no-depsで本体だけ入れる
-    run([str(py), "-m", "pip", "install", "--no-deps",
+    ## 依存はNeMo一式等で入るため--no-depsで本体だけ入れる。
+    ## 版番号がPyPI版と同じ1.0.5のため、既に入っているとpipが
+    ## 入れ替えを省いてしまう。--force-reinstallで確実に入れ替える
+    run([str(py), "-m", "pip", "install", "--no-deps", "--force-reinstall",
          "silentcipher @ git+https://github.com/SesameAILabs/silentcipher.git"
          "@d46d7d0893a583d8968ab3a6626e2289faec9152"])
     ## 2段階目: transformersを動作確認済みの版へ上書き
