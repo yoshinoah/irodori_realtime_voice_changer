@@ -32,8 +32,8 @@ def main() -> int:
     problems: list[str] = []
 
     print(f"Python: {sys.version.split()[0]} ({sys.executable})")
-    if not (3, 11) <= sys.version_info[:2] < (3, 13):
-        problems.append("Pythonは3.11〜3.12が必要です")
+    if not (3, 12) <= sys.version_info[:2] < (3, 13):
+        problems.append("Pythonは3.12が必要です")
 
     pkgs = ["torch", "transformers", "huggingface_hub", "tokenizers",
             "numpy", "sounddevice", "soundfile", "soxr", "nemo"]

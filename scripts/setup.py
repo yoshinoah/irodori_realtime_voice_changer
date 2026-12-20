@@ -80,6 +80,16 @@ def main() -> int:
                          "未指定はPyPI既定")
     args = ap.parse_args()
 
+    ## Pythonは3.12のみ（上流Irodori-TTSが3.12以上を要求するため）
+    if not (3, 12) <= sys.version_info[:2] < (3, 13):
+        raise SystemExit(
+            "\n[エラー] Pythonの版が合いません。\n"
+            f"理由: 現在のPythonは{sys.version.split()[0]}ですが、"
+            "このツールはPython 3.12が必要です"
+            "（上流Irodori-TTSの要求）。\n"
+            "対処: Python 3.12を入れてから、SETUP.batをもう一度"
+            "実行してください。")
+
     ## torchは最初に1回だけ入れる（通常版→CUDA版の入れ直しをしない）
     py = venv_python(".venv-gui")
     if not py.exists():

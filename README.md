@@ -23,7 +23,7 @@ DeNA Parakeet-ja dialogue（音声認識）+ Irodori-TTS（音声合成）の
 
 ## 使い方
 
-前提: Windows、Python 3.11〜3.12、Git。
+前提: Windows、Python 3.12、Git。（上流Irodori-TTSがPython 3.12以上を要求するため）
 GPU構成を使う場合はCUDA対応GPUが必要です。
 
 1. Releasesから配布版をダウンロードして展開する
@@ -107,8 +107,6 @@ NOTICE.md を参照してください（CC BY 4.0の出典表記を含む）。
 
 ## 既知の問題（公開前）
 
-- Python 3.11対応と、上流Irodori-TTSのPython 3.12以上要求が
-  食い違う可能性がある
 - クリーン環境ではセットアップからGUI起動・GPU合成まで確認済み。
   CPU合成はリポジトリが非公開の間は配布プログラムを取得できないため
   未確認（公開後に確認する）
