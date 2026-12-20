@@ -327,7 +327,8 @@ class VoiceChangerV2:
                                       state="readonly", width=11)
         self.asr_combo.grid(row=1, column=1, sticky=tk.EW, pady=2)
         self.asr_combo.current(1)
-        self.asr_combo.bind("<<ComboboxSelected>>", lambda e: self._update_summary())
+        self.asr_combo.bind("<<ComboboxSelected>>",
+                            lambda e: self._on_engine_combo(self.asr_combo, ASR_OPTIONS))
 
         # 音声認識プルダウンとの間隔を他の行と同じにする。
         ttk.Label(dev_frame, text="音声合成:").grid(row=2, column=0, sticky=tk.NW,
@@ -336,7 +337,8 @@ class VoiceChangerV2:
                                       state="readonly", width=11)
         self.tts_combo.grid(row=2, column=1, sticky="new", pady=2)
         self.tts_combo.current(1)
-        self.tts_combo.bind("<<ComboboxSelected>>", lambda e: self._update_summary())
+        self.tts_combo.bind("<<ComboboxSelected>>",
+                            lambda e: self._on_engine_combo(self.tts_combo, TTS_OPTIONS))
         steps_row = ttk.Frame(dev_frame)
         steps_row.grid(row=1, column=2, rowspan=2, sticky=tk.SW,
                        padx=(40, 0), pady=2)
@@ -569,9 +571,41 @@ class VoiceChangerV2:
                 return
         combo.current(0)
 
+    ## CUDAが使えるか
+    def _cuda_available(self):
+        # True=使える / False=使えない / None=まだ判定中（torch読み込み中）
+        torch = getattr(self, "_torch", None)
+        if torch is None:
+            return None
+        if torch is False:
+            return False
+        try:
+            return bool(torch.cuda.is_available())
+        except Exception:
+            return False
+
+    ## GPUが使えないときの案内
+    def _warn_no_cuda(self):
+        messagebox.showwarning(
+            "GPUが使えません",
+            "このPCではGPU（CUDA）が使えないため、GPUは選べません。"
+            "CPU 6スレッドに戻しました。")
+
+    ## 音声認識・音声合成プルダウンの選択
+    def _on_engine_combo(self, combo, options):
+        if options[combo.current()][1][0] == "gpu" \
+                and self._cuda_available() is False:
+            combo.current(1)  # CPU 6スレッドへ戻す
+            self._warn_no_cuda()
+        self._update_summary()
+
     ## プリセット反映
     def _on_preset_combo(self, _event=None):
         key = list(PRESETS)[self.preset_combo.current()]
+        if key == "gpu" and self._cuda_available() is False:
+            self.preset_combo.current(1)  # 標準 6へ戻す
+            key = list(PRESETS)[1]
+            self._warn_no_cuda()
         preset = PRESETS[key]
         for combo, options, val in ((self.asr_combo, ASR_OPTIONS, preset["asr"]),
                                     (self.tts_combo, TTS_OPTIONS, preset["tts"])):
@@ -867,6 +901,14 @@ class VoiceChangerV2:
                                    "「+ WAVを登録」から話者プロフィールを追加してください。")
             return
         preset = self._engine_config()
+        if "gpu" in (preset["asr"][0], preset["tts"][0]) \
+                and self._cuda_available() is False:
+            messagebox.showwarning(
+                "GPUが使えません",
+                "このPCではGPU（CUDA）が使えません。"
+                "プリセット、音声認識、音声合成をCPUに変えてから"
+                "開始してください。")
+            return
         if preset["tts"][0] == "cpu":
             voice_file = VOICES_DIR / f"{self.spk_var.get()}.voice.gguf"
             out_dir = Path(os.environ.get("IRODORI_VC_OUTPUTS_DIR", ROOT / "outputs"))
@@ -893,6 +935,17 @@ class VoiceChangerV2:
         try:
             import torch
             from irodori_opt.asr_opt import OptimizedParakeetASR
+
+            ## GPU選択なのにCUDAが無い場合は読み込まずに止める
+            if "gpu" in (preset["asr"][0], preset["tts"][0]) \
+                    and not torch.cuda.is_available():
+                self._log("[エラー] このPCではGPU（CUDA）が使えません。"
+                          "プリセット、音声認識、音声合成をCPUに変えてから"
+                          "開始してください。")
+                self._status("エラー", ERR)
+                self.loading = False
+                self.ui_queue.put(("enable_start", None))
+                return
 
             asr_mode, asr_threads = preset["asr"]
             if self.asr_key != preset["asr"] or self.asr is None:
