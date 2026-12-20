@@ -7,7 +7,9 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: windows-latest
+    # windows-latest (VS2026) のMSVC STLはClang 22以上を要求し、
+    # chocoのLLVM (Clang 20) と合わない。ローカル成功条件のVS2022にそろえる
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - name: Clone irodori-CPU-windows
