@@ -188,8 +188,9 @@ def main() -> int:
             print("  SETUP.bat --skip-cpu-tts")
             return p.returncode
 
-    print("\n次に doctor で確認してください:")
-    print(r"  .venv-gui\Scripts\python.exe scripts\doctor.py")
+    ## 完了時の案内は利用者向けに（doctorは問題調査用なので出さない）
+    print("\nセットアップが完了しました。")
+    print("START.batをダブルクリックして起動してください。")
     return 0
 
 
