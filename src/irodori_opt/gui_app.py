@@ -820,7 +820,8 @@ class VoiceChangerV2:
         if not name:
             return
         self.reg_btn.config(state=tk.DISABLED)
-        self._status(f"「{name}」を登録中...", WARN)
+        ## 状態表示は幅固定のため話者名を入れない（長い名前で見切れる）
+        self._status("登録中...", WARN)
         threading.Thread(target=self._register_wav_worker,
                          args=(wav_file, name), daemon=True).start()
 
