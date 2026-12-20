@@ -12,7 +12,9 @@ import base64
 import json
 import os
 import queue
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -35,6 +37,16 @@ MODEL_DIR = _env_path("IRODORI_VC_MODEL_DIR", ROOT / "models")
 VOICES_DIR = _env_path("IRODORI_VC_VOICES_DIR", ROOT / "voices")
 
 
+## workerへ渡すパス
+def _worker_path(path: Path) -> str:
+    # workerはUTF-8のパスを従来方式で開くため、日本語を含む絶対パスを
+    # 開けない。ROOT配下なら相対パスにして渡す（cwd=ROOTで起動する）
+    try:
+        return str(Path(path).resolve().relative_to(ROOT.resolve()))
+    except ValueError:
+        return str(path)
+
+
 ## 声ファイル作成
 def create_voice_file(wav_file: str | Path, name: str) -> Path:
     """参照WAVからCPU用声ファイル（voices/<name>.voice.gguf）を作る。
@@ -46,29 +58,38 @@ def create_voice_file(wav_file: str | Path, name: str) -> Path:
         raise FileNotFoundError(f"CPU用プログラムが見つかりません: {WORKER_EXE}")
     voice_file = VOICES_DIR / f"{name}.voice.gguf"
     voice_file.parent.mkdir(parents=True, exist_ok=True)
-    # 長い参照音声は先頭30秒に切り取る（上限120秒のため）
-    ref_path = Path(wav_file)
-    try:
-        import soundfile as sf
-        info = sf.info(str(ref_path))
-        if info.duration > 30:
-            data, sr = sf.read(str(ref_path), frames=int(30 * info.samplerate))
-            ref_path = voice_file.parent / f"{name}_ref30.wav"
-            sf.write(str(ref_path), data, sr)
-    except Exception:
-        pass
-    env = dict(os.environ, SPEECH_MODEL_DIR=str(MODEL_DIR),
-               SPEECH_NO_UPDATE_CHECK="1", NO_COLOR="1")
     model = find_model_gguf()
     if model is None:
         raise RuntimeError(f"モデルファイルが見つかりません: {MODEL_DIR}")
-    p = subprocess.run([str(WORKER_EXE), "voice", str(model),
-                        str(ref_path), str(voice_file)],
-                       capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", timeout=900, env=env)
-    if p.returncode == 0 and voice_file.is_file():
-        return voice_file
-    raise RuntimeError((p.stderr or p.stdout or "")[:500])
+    env = dict(os.environ, SPEECH_MODEL_DIR=str(MODEL_DIR),
+               SPEECH_NO_UPDATE_CHECK="1", NO_COLOR="1")
+    ## 日本語ファイル名のままではworkerが開けないため、英字の一時名で渡す
+    with tempfile.TemporaryDirectory(dir=voice_file.parent,
+                                     prefix="tmp-voice-") as tmp:
+        tmp_dir = Path(tmp)
+        ref_tmp = tmp_dir / "ref.wav"
+        out_tmp = tmp_dir / "out.voice.gguf"
+        # 長い参照音声は先頭30秒に切り取る（上限120秒のため）
+        try:
+            import soundfile as sf
+            info = sf.info(str(wav_file))
+            if info.duration > 30:
+                data, sr = sf.read(str(wav_file),
+                                   frames=int(30 * info.samplerate))
+                sf.write(str(ref_tmp), data, sr)
+            else:
+                shutil.copyfile(wav_file, ref_tmp)
+        except Exception:
+            shutil.copyfile(wav_file, ref_tmp)
+        p = subprocess.run([str(WORKER_EXE), "voice", _worker_path(model),
+                            _worker_path(ref_tmp), _worker_path(out_tmp)],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=900, env=env,
+                           cwd=str(ROOT))
+        if p.returncode == 0 and out_tmp.is_file():
+            shutil.move(str(out_tmp), str(voice_file))
+            return voice_file
+        raise RuntimeError((p.stderr or p.stdout or "")[:500])
 
 
 ## モデル検索
@@ -97,11 +118,20 @@ class CpuTtsWorker:
             raise RuntimeError(f"モデルファイルが見つかりません: {MODEL_DIR}")
         self.speaker = speaker
         self.voice_file = VOICES_DIR / f"{speaker}.voice.gguf"
+        self._voice_tmp: Path | None = None
         voice_name = self._ensure_voice()
-        cmd = [str(WORKER_EXE), "worker", str(model),
+        cmd = [str(WORKER_EXE), "worker", _worker_path(model),
                "--threads", str(threads), "--precision", "int8"]
         if voice_name:
-            cmd += ["--add-voice", f"{voice_name}={self.voice_file}"]
+            ## 日本語ファイル名のままではworkerが開けないため英字の一時名で渡す
+            fd, tmp_name = tempfile.mkstemp(dir=VOICES_DIR,
+                                            prefix="tmp-voice-",
+                                            suffix=".voice.gguf")
+            os.close(fd)
+            self._voice_tmp = Path(tmp_name)
+            shutil.copyfile(self.voice_file, self._voice_tmp)
+            cmd += ["--add-voice",
+                    f"{voice_name}={_worker_path(self._voice_tmp)}"]
         self.voice = voice_name or "none"
         env = dict(os.environ, SPEECH_MODEL_DIR=str(MODEL_DIR),
                    SPEECH_NO_UPDATE_CHECK="1", NO_COLOR="1")
@@ -124,7 +154,7 @@ class CpuTtsWorker:
         if not self.speaker:
             return None
         if self.voice_file.is_file():
-            return self.speaker
+            return "speaker"  # worker内の声名は英字に固定する
         ref = None
         out_dir = _env_path("IRODORI_VC_OUTPUTS_DIR", ROOT / "outputs")
         if out_dir.is_dir():
@@ -136,7 +166,7 @@ class CpuTtsWorker:
             try:
                 create_voice_file(ref, self.speaker)
                 self.log("[声] 作成完了")
-                return self.speaker
+                return "speaker"  # worker内の声名は英字に固定する
             except Exception as e:
                 self.log(f"[声] 作成失敗、声なしで続行: {e}")
         else:
@@ -215,3 +245,6 @@ class CpuTtsWorker:
             self.proc.wait(timeout=10)
         except Exception:
             self.proc.kill()
+        if self._voice_tmp is not None:
+            self._voice_tmp.unlink(missing_ok=True)
+            self._voice_tmp = None
