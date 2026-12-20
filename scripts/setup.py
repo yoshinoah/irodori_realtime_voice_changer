@@ -70,16 +70,21 @@ def main() -> int:
 
     ## 1段階目: NeMo一式（transformersは4.57系が入る）
     ## dacvaeはPyPIに無いためGitから入れる（開発PCで動作確認済みの
-    ## コミットに固定。silentcipherはPyPIにある）
+    ## コミットに固定）
     gui_pkgs = ["huggingface-hub>=0.34.0",
                 "numpy>=1.26.0", "safetensors>=0.7.0", "sounddevice>=0.5.0",
                 "soundfile>=0.13.0", "soxr>=0.5.0", "torchao>=0.16.0",
                 "Pillow>=10.0.0", "nemo_toolkit[asr]==2.7.3",
                 "dacvae @ git+https://github.com/facebookresearch/dacvae"
                 "@414c20785fc3a28373073ea8ef7a1316eeeaca6e",
-                "silentcipher==1.0.5",
                 "sentencepiece", "peft"]
     run([str(py), "-m", "pip", "install", *gui_pkgs])
+    ## silentcipherは別に入れる
+    ## PyPI版1.0.5はtorch<=2.0.0を要求し、NeMoのtorch>=2.6.0と
+    ## 競合して同時導入できない。開発PCでは新しいtorchと同居して
+    ## 動作しているため、依存解決を外す--no-depsで本体だけ入れる
+    run([str(py), "-m", "pip", "install", "--no-deps",
+         "silentcipher==1.0.5"])
     ## 2段階目: transformersを動作確認済みの版へ上書き
     run([str(venv_python(".venv-gui")), "-m", "pip", "install",
          "transformers==5.27.1"])
