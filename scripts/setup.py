@@ -69,16 +69,30 @@ def main() -> int:
     run(torch_cmd + ["torch", "torchaudio"])
 
     ## 1段階目: NeMo一式（transformersは4.57系が入る）
-    ## dacvaeはPyPIに無いためGitから入れる（開発PCで動作確認済みの
-    ## コミットに固定）
     gui_pkgs = ["huggingface-hub>=0.34.0",
                 "numpy>=1.26.0", "safetensors>=0.7.0", "sounddevice>=0.5.0",
                 "soundfile>=0.13.0", "soxr>=0.5.0", "torchao>=0.16.0",
                 "Pillow>=10.0.0", "nemo_toolkit[asr]==2.7.3",
-                "dacvae @ git+https://github.com/facebookresearch/dacvae"
-                "@414c20785fc3a28373073ea8ef7a1316eeeaca6e",
                 "sentencepiece", "peft"]
     run([str(py), "-m", "pip", "install", *gui_pkgs])
+    ## dacvaeとdescript-audiotoolsは別に入れる
+    ## dacvaeはPyPIに無いためGitから入れる（開発PCで動作確認済みの
+    ## コミットに固定）。ただし依存のdescript-audiotools 0.7.2が
+    ## protobuf<3.20を要求し、NeMoのprotobuf~=5.29.5と競合して
+    ## 同時導入できない。開発PCではprotobuf 5.29.6と同居して動作
+    ## しているため、依存解決を外す--no-depsで本体だけ入れる
+    ## （dacvaeはimport時にaudiotoolsを必須とする）
+    run([str(py), "-m", "pip", "install", "--no-deps",
+         "dacvae @ git+https://github.com/facebookresearch/dacvae"
+         "@414c20785fc3a28373073ea8ef7a1316eeeaca6e",
+         "descript-audiotools==0.7.2"])
+    ## audiotools/dacvaeの実行時依存のうち、NeMo一式では入らないもの
+    ## （開発PCに入っているものを再現。protobufとtorch-stoiは開発PCの
+    ## 動作環境に無い／版が合わないため入れない）
+    run([str(py), "-m", "pip", "install",
+         "argbind>=0.3.7", "einops", "pyloudnorm", "julius", "ffmpy",
+         "pystoi", "flatten-dict", "markdown2", "randomname",
+         "importlib-resources"])
     ## silentcipherは別に入れる
     ## PyPI版1.0.5はtorch<=2.0.0を要求し、NeMoのtorch>=2.6.0と
     ## 競合して同時導入できない。開発PCでは新しいtorchと同居して
