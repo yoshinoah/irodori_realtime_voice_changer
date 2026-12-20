@@ -27,17 +27,16 @@ jobs:
         run: cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DIRODORI_SAY_ONLY=ON "-DCMAKE_CXX_FLAGS=-D_USE_MATH_DEFINES -DNOMINMAX" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Build
         working-directory: cpu-src
-        run: cmake --build build-win --target irodori-cpu-worker irodori-cpu-say
+        # say.exeは現行GUIで未使用のため作らない
+        run: cmake --build build-win --target irodori-cpu-worker
       - name: Package
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item cpu-src/build-win/irodori-cpu-worker.exe dist/
-          Copy-Item cpu-src/build-win/irodori-cpu-say.exe dist/
           Compress-Archive dist/* irodori-cpu-windows.zip
           Get-FileHash irodori-cpu-windows.zip -Algorithm SHA256 | Format-List
           # download_config.json に設定する単体exeのSHA-256
           Get-FileHash dist/irodori-cpu-worker.exe -Algorithm SHA256 | Format-List
-          Get-FileHash dist/irodori-cpu-say.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: irodori-cpu-windows
@@ -50,4 +49,3 @@ jobs:
           files: |
             irodori-cpu-windows.zip
             dist/irodori-cpu-worker.exe
-            dist/irodori-cpu-say.exe

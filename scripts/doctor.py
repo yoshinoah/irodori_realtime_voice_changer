@@ -58,12 +58,13 @@ def main() -> int:
     except Exception:
         pass
 
-    for rel, label in [("bin/irodori-cpu-worker.exe", "CPU音声合成プログラム"),
-                       ("bin/irodori-cpu-say.exe", "声ファイル作成プログラム"),
-                       ("third_party/Irodori-TTS", "Irodori-TTS本体 (third_party)")]:
+    ## say.exeは現行GUIでは未使用のため作らない・表示しない
+    for rel, label, required in [
+            ("bin/irodori-cpu-worker.exe", "CPU音声合成プログラム", True),
+            ("third_party/Irodori-TTS", "Irodori-TTS本体 (third_party)", True)]:
         p = ROOT / rel
         print(f"  {label}: {'あり' if p.exists() else 'なし'} ({rel})")
-        if not p.exists():
+        if required and not p.exists():
             problems.append(f"{label} がありません: {rel}"
                             "（scripts/setup.py / download_cpu_tts.py を実行）")
     ggufs = [g for g in (ROOT / "models").rglob("*.gguf")

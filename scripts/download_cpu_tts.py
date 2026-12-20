@@ -3,7 +3,7 @@
 
 - モデルGGUF: download_config.json のURLから models/ へ取得し、
   サイズとSHA-256を検証する。
-- プログラム (irodori-cpu-worker.exe / irodori-cpu-say.exe):
+- プログラム (irodori-cpu-worker.exe):
   設定にURLがあれば bin/ へ取得してSHA-256検証する。
   URL未設定（要設定）の場合は次のどちらかを使う。
     --build-from-source : zapabob/irodori-CPU-windows を固定コミットで
@@ -90,9 +90,10 @@ def fetch_model() -> None:
 
 
 ## プログラム取得
+## say.exeは現行GUIで未使用のため取得しない
 def fetch_binary_from_config() -> bool:
     ok = True
-    for key in ("worker", "say"):
+    for key in ("worker",):
         b = CONFIG["binary"][key]
         if not b.get("url"):
             print(f"要設定: {b['filename']} の配布URLが未設定です"
@@ -105,7 +106,7 @@ def fetch_binary_from_config() -> bool:
 
 ## 既存ビルドのコピー
 def copy_binary_from_dir(src_dir: Path) -> None:
-    for key in ("worker", "say"):
+    for key in ("worker",):
         name = CONFIG["binary"][key]["filename"]
         src = src_dir / name
         if not src.is_file():
@@ -139,7 +140,9 @@ def build_from_source() -> None:
          "-DIRODORI_SAY_ONLY=ON",
          "-DCMAKE_CXX_FLAGS=-D_USE_MATH_DEFINES -DNOMINMAX",
          "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"], check=True)
-    subprocess.run(["cmake", "--build", str(src / "build-win"), "-j", "2"],
+    ## say.exeは作らない（workerだけビルドする）
+    subprocess.run(["cmake", "--build", str(src / "build-win"),
+                    "--target", "irodori-cpu-worker", "-j", "2"],
                    check=True)
     if not exe.is_file():
         raise SystemExit(f"ビルド後に見つかりません: {exe}")

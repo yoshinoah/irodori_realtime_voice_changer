@@ -107,14 +107,13 @@ NOTICE.md を参照してください（CC BY 4.0の出典表記を含む）。
 
 ## 既知の問題（公開前）
 
-- CPU用プログラム（worker / say）の配布URLとSHA-256が未設定。
+- CPU用プログラム（worker）の配布URLとSHA-256が未設定。
   GitHub Releasesにビルド済みプログラムを置くまでは、セットアップで
   CPU合成部品を取得できない
 - 話者登録のGPU用プロファイル作成がCUDA固定のため、GPUがない環境では
   WAV登録で失敗する。CPU用声ファイルの作成はworkerプログラム必須
 - CPU合成部品の取得に失敗しても、セットアップは警告だけで
   成功扱いで終わる
-- 起動前チェック（doctor）が、未使用のsayプログラムを必須扱いしている
 - Irodori-TTS本体とモデルのrevisionが固定されていない
 - Python 3.11対応と、上流Irodori-TTSのPython 3.12以上要求が
   食い違う可能性がある
