@@ -1,0 +1,86 @@
+## 起動前チェック
+"""起動前チェック: Python・主要パッケージの版と必要ファイルを表示する。
+
+使い方:
+    .venv-gui\\Scripts\\python.exe scripts\\doctor.py
+
+問題があれば終了コード1。
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+## 版の取得
+def version_of(module: str) -> str | None:
+    try:
+        m = importlib.import_module(module)
+    except Exception:
+        return None
+    return getattr(m, "__version__", "unknown")
+
+
+## 確認本体
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.parse_args()
+    problems: list[str] = []
+
+    print(f"Python: {sys.version.split()[0]} ({sys.executable})")
+    if not (3, 11) <= sys.version_info[:2] < (3, 13):
+        problems.append("Pythonは3.11〜3.12が必要です")
+
+    pkgs = ["torch", "transformers", "huggingface_hub", "tokenizers",
+            "numpy", "sounddevice", "soundfile", "soxr", "nemo"]
+    versions = {}
+    for p in pkgs:
+        v = version_of(p)
+        versions[p] = v
+        print(f"  {p}: {v or '未導入'}")
+        if v is None:
+            problems.append(f"{p} が未導入です")
+
+    tf = versions.get("transformers") or ""
+    if tf and not tf.startswith("5."):
+        problems.append(
+            f"transformers {tf} はGUI/GPU音声合成の要求（5系）と合いません。"
+            "scripts/setup.py を実行し直してください")
+
+    try:
+        import torch
+        print(f"  torch CUDA: {torch.cuda.is_available()}"
+              f" (cuda={getattr(torch.version, 'cuda', None)})")
+    except Exception:
+        pass
+
+    for rel, label in [("bin/irodori-cpu-worker.exe", "CPU音声合成プログラム"),
+                       ("bin/irodori-cpu-say.exe", "声ファイル作成プログラム"),
+                       ("third_party/Irodori-TTS", "Irodori-TTS本体 (third_party)")]:
+        p = ROOT / rel
+        print(f"  {label}: {'あり' if p.exists() else 'なし'} ({rel})")
+        if not p.exists():
+            problems.append(f"{label} がありません: {rel}"
+                            "（scripts/setup.py / download_cpu_tts.py を実行）")
+    ggufs = [g for g in (ROOT / "models").rglob("*.gguf")
+             if "voice" not in g.name.lower()] if (ROOT / "models").is_dir() else []
+    print(f"  CPU用モデルGGUF: {ggufs[0].name if ggufs else 'なし'}")
+    if not ggufs:
+        problems.append("CPU用モデルGGUFがありません"
+                        "（scripts/download_cpu_tts.py を実行）")
+
+    if problems:
+        print("\n問題:")
+        for p in problems:
+            print(f"  - {p}")
+        return 1
+    print("\nOK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

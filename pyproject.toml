@@ -1,0 +1,30 @@
+[project]
+name = "irodori-realtime-vc"
+version = "0.1.0"
+description = "Irodori Realtime Voice Changer (CPU Offload) for streaming / VRChat. DeNA Parakeet-ja dialogue ASR + Irodori-TTS, CPU/GPU switchable."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "huggingface-hub>=0.34.0",
+    "numpy>=1.26.0",
+    "Pillow>=10.0.0",
+    "safetensors>=0.7.0",
+    "sounddevice>=0.5.0",
+    "soundfile>=0.13.0",
+    "soxr>=0.5.0",
+    "torchao>=0.16.0",
+    "transformers>=5.12.1,<6",
+]
+
+[project.optional-dependencies]
+asr = [
+    "nemo_toolkit[asr]>=2.0.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
