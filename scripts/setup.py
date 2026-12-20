@@ -94,11 +94,13 @@ def main() -> int:
          "pystoi", "flatten-dict", "markdown2", "randomname",
          "importlib-resources"])
     ## silentcipherは別に入れる
-    ## PyPI版1.0.5はtorch<=2.0.0を要求し、NeMoのtorch>=2.6.0と
-    ## 競合して同時導入できない。開発PCでは新しいtorchと同居して
-    ## 動作しているため、依存解決を外す--no-depsで本体だけ入れる
+    ## PyPI版1.0.5はtorch<=2.0.0を要求し、Tensor入力にも未対応で
+    ## encode_wavが落ちる。開発PCで動作確認済みのSesameAILabs版
+    ## （torch>=2.4.0、Tensor対応）をコミット固定でGitから入れる。
+    ## 依存はNeMo一式等で入るため--no-depsで本体だけ入れる
     run([str(py), "-m", "pip", "install", "--no-deps",
-         "silentcipher==1.0.5"])
+         "silentcipher @ git+https://github.com/SesameAILabs/silentcipher.git"
+         "@d46d7d0893a583d8968ab3a6626e2289faec9152"])
     ## 2段階目: transformersを動作確認済みの版へ上書き
     run([str(venv_python(".venv-gui")), "-m", "pip", "install",
          "transformers==5.27.1"])
