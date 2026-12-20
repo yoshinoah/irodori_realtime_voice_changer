@@ -860,23 +860,46 @@ class VoiceChangerV2:
                          args=(wav_file, name), daemon=True).start()
 
     def _register_wav_worker(self, wav_file: str, name: str):
-        # GPU用プロファイル（.pt）とCPU用声ファイル（.voice.gguf）の両方を作る。
-        try:
-            from irodori_opt.tts_personal import SpeakerProfileStore
-            store = SpeakerProfileStore(str(SPEAKERS_DIR))
-            spk_name, dst, dur_s = store.register_wav(
-                wav_file, name=name, max_ref_seconds=30.0, device="cuda")
-            self._log(f"[登録] GPU用プロフィール {spk_name}（{dur_s:.1f}秒 -> {dst.name}）")
-            name = spk_name
-        except Exception as e:
-            self._log(f"[登録] GPU用プロフィール作成失敗（CPU用のみ続行）: {e}")
+        ## 話者登録
+        # CUDAがある環境ではGPU用プロフィール（.pt）とCPU用声ファイル
+        # （.voice.gguf）の両方を作る。CUDAが無い環境ではGPU用を省き、
+        # CPU用声ファイルだけ作る。
+        name = re.sub(r'[\\/:*?"<>|\s]+', "_", name.strip()) or "speaker"
+        created = []
+        cuda = self._cuda_available()
+        if cuda is None:
+            try:
+                import torch
+                cuda = bool(torch.cuda.is_available())
+            except Exception:
+                cuda = False
+        if cuda:
+            try:
+                from irodori_opt.tts_personal import SpeakerProfileStore
+                store = SpeakerProfileStore(str(SPEAKERS_DIR))
+                spk_name, dst, dur_s = store.register_wav(
+                    wav_file, name=name, max_ref_seconds=30.0, device="cuda")
+                self._log(f"[登録] GPU用プロフィール {spk_name}（{dur_s:.1f}秒 -> {dst.name}）")
+                name = spk_name
+                created.append("GPU用プロフィール")
+            except Exception as e:
+                self._log(f"[登録] GPU用プロフィール作成失敗（CPU用のみ続行）: {e}")
+        else:
+            self._log("[登録] このPCではGPU（CUDA）が使えないため、"
+                      "GPU用プロフィールは作成しません")
         try:
             voice_file = create_voice_file(wav_file, name)
             self._log(f"[登録] CPU用声ファイル {voice_file.name}")
+            created.append("CPU用声ファイル")
         except FileNotFoundError:
-            self._log("[登録] CPU用プログラム未ビルドのためCPU用声ファイルは未作成")
+            self._log("[登録] CPU用プログラムが無いためCPU用声ファイルは未作成")
         except Exception as e:
             self._log(f"[登録] CPU用声ファイル作成失敗: {e}")
+        if created:
+            self._log(f"[登録] 完了: {'と'.join(created)}を作成しました（{name}）")
+        else:
+            self._log("[登録] 失敗: GPU用プロフィールもCPU用声ファイルも"
+                      "作成できませんでした")
         self.ui_queue.put(("speaker_registered", name))
 
     def _set_thresh(self, v): self._thresh = v
