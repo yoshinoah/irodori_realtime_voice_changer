@@ -71,7 +71,6 @@ STYLE_PRESETS = [
     ("早口", "早口でテンポよく話す。明瞭さを保ちながら速い速度で語る。"),
     ("ゆっくり", "ゆっくりと丁寧に話す。間を取りながら、落ち着いた速度で語る。"),
 ]
-DEFAULT_STYLE_COUNT = len(STYLE_PRESETS)
 
 ## 配色
 BG = "#181a20"
@@ -388,13 +387,15 @@ class VoiceChangerV2:
             scrollregion=style_canvas.bbox("all")))
 
         _style_file = ROOT / "config" / "style_presets.json"
-        try:
-            for item in json.loads(_style_file.read_text(encoding="utf-8")):
-                text = (item.get("text") or "").strip()
-                if text:
-                    STYLE_PRESETS.append((text, text))
-        except Exception:
-            pass
+        if _style_file.is_file():
+            try:
+                loaded = json.loads(_style_file.read_text(encoding="utf-8"))
+                STYLE_PRESETS[1:] = [
+                    (t, t) for item in loaded
+                    if (t := (item.get("text") or "").strip())
+                ]
+            except Exception:
+                pass
         self._rebuild_style_list()
 
         custom_row = ttk.Frame(style_frame)
@@ -405,8 +406,7 @@ class VoiceChangerV2:
 
         def _save_custom_styles():
             try:
-                saved = [{"label": t, "text": t}
-                         for _l, t in STYLE_PRESETS[DEFAULT_STYLE_COUNT:]]
+                saved = [{"label": t, "text": t} for _l, t in STYLE_PRESETS[1:]]
                 _style_file.parent.mkdir(parents=True, exist_ok=True)
                 _style_file.write_text(json.dumps(saved, ensure_ascii=False),
                                        encoding="utf-8")
@@ -424,8 +424,8 @@ class VoiceChangerV2:
             self._rebuild_style_list()
 
         def _delete_style_preset():
-            if self.style_idx < DEFAULT_STYLE_COUNT:
-                messagebox.showinfo("話し方", "標準・初期プリセットは削除できません。")
+            if self.style_idx == 0:
+                messagebox.showinfo("話し方", "「標準」は削除できません。")
                 return
             STYLE_PRESETS.pop(self.style_idx)
             _save_custom_styles()
