@@ -26,7 +26,7 @@ DeNA Parakeet-ja dialogue（音声認識）+ Irodori-TTS（音声合成）の
 前提: Windows、Python 3.12、Git。（上流Irodori-TTSがPython 3.12以上を要求するため）
 GPU構成を使う場合はCUDA対応GPUが必要です。
 
-1. Releasesから配布版をダウンロードして展開する
+1. GitHubページ（https://github.com/yoshinoah/irodori_realtime_voice_changer）で「Code」→「Download ZIP」を選んでダウンロードし、好きな場所に展開（解凍）する（Gitに慣れている人は `git clone https://github.com/yoshinoah/irodori_realtime_voice_changer.git` でもよい）
 2. `SETUP.bat` をダブルクリックする（初回のみ）
 3. `START.bat` をダブルクリックしてGUIを起動する
 4. 「+ WAVを登録」で参照音声（5〜30秒）を登録する
