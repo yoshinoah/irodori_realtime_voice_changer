@@ -73,7 +73,6 @@ STYLE_PRESETS = [
 ]
 
 ## 配色
-# 元のGUIの配色・形をそのまま使う。
 BG = "#181a20"
 SURFACE = "#0f1116"
 INK = "#e6e8ef"
@@ -157,11 +156,7 @@ def _wsola_stretch(x: np.ndarray, speed: float) -> np.ndarray:
 ## 声の高さと話す速さ
 def _apply_pitch_speed(a48: np.ndarray, pitch_semi: float,
                        speed: float, out_sr: int) -> np.ndarray:
-    """高さはリサンプル+伸縮で長さを戻し、速さは伸縮だけで変える。
-
-    以前は高さと速さを1つの倍率に掛けてリサンプルしていたため、
-    速くすると声まで高くなっていた。
-    """
+    """高さはリサンプル+伸縮で長さを戻し、速さは伸縮だけで変える。"""
     import soxr
     ratio = 2 ** (pitch_semi / 12)
     if abs(ratio - 1.0) > 1e-6:
@@ -237,7 +232,6 @@ class VoiceChangerV2:
         style.configure("TLabel", background=BG, foreground=INK, font=(FONT, 9))
         style.configure("TRadiobutton", background=BG, foreground=INK, font=(FONT, 9))
         style.map("TRadiobutton", background=[("active", BG)])
-        # プルダウンは元のGUIと同じく色を指定せず、テーマ既定の白っぽい見た目にする。
 
         style.configure("TNotebook", background=BG, borderwidth=0)
         style.configure("TNotebook.Tab", background=SURFACE, foreground=INK,
@@ -655,20 +649,6 @@ class VoiceChangerV2:
             pass
         return names
 
-    def _move_speaker(self, delta: int):
-        names = self._speaker_names()
-        name = self.spk_var.get()
-        if name not in names:
-            return
-        i = names.index(name)
-        j = i + delta
-        if not 0 <= j < len(names):
-            return
-        names[i], names[j] = names[j], names[i]
-        (SPEAKERS_DIR / "order.txt").write_text(
-            "\n".join(names) + "\n", encoding="utf-8")
-        self._refresh_speaker_tiles(names)
-
     def _refresh_speakers(self, select_name: str | None = None):
         names = self._speaker_names()
         if select_name and select_name in names:
@@ -697,7 +677,7 @@ class VoiceChangerV2:
             threading.Thread(target=reload_cpu, daemon=True).start()
 
     def _speaker_image_path(self, name: str) -> Path | None:
-        ## 新しい置き場所を優先し、旧 speakers/ 内の画像も読めるようにする
+        # speaker_images/ を優先し、speakers/ 内の画像にも対応
         for folder in (SPEAKER_IMAGES_DIR, SPEAKERS_DIR):
             for ext in (".png", ".gif"):
                 p = folder / f"{name}{ext}"
@@ -763,7 +743,6 @@ class VoiceChangerV2:
         SPEAKER_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
         dest = SPEAKER_IMAGES_DIR / f"{name}{Path(img_file).suffix.lower()}"
         shutil.copyfile(img_file, dest)
-        ## 旧置き場所（speakers/）に残った同じ話者の画像は片付ける
         for ext in (".png", ".gif"):
             old = SPEAKERS_DIR / f"{name}{ext}"
             if old.is_file():
@@ -771,6 +750,7 @@ class VoiceChangerV2:
         self._refresh_speaker_tiles()
         self._log(f"[話者] 画像を保存 -> {dest.name}")
 
+    ## 話者名の変更・並び替え・削除・WAV登録
     def _on_rename_speaker(self):
         old = self.spk_var.get()
         if not old:
@@ -1053,6 +1033,7 @@ class VoiceChangerV2:
         frame_len = int(in_sr * frame_ms / 1000)
         self._log(f"[動作中] マイク={in_sr}Hz 出力={out_sr}Hz 閾値={self._thresh:.3f} 無音={self._silence_ms}ms")
 
+        ## 音声再生スレッド
         def playback():
             import soxr
             block = int(out_sr * 0.025)
@@ -1072,6 +1053,7 @@ class VoiceChangerV2:
                             break
                         s.write(arr[i:i + block].reshape(-1, 1))
 
+        ## 音声認識・合成スレッド
         def infer():
             import soxr
             while not self.stop_event.is_set():
@@ -1104,6 +1086,7 @@ class VoiceChangerV2:
         min_frames = int(200 // frame_ms)
         max_frames = int(5000 // frame_ms)
 
+        ## マイク入力と無音判定（VAD）
         def callback(indata, frames, time_info, status):
             if self.muted:
                 self.current_rms = 0.0
@@ -1159,17 +1142,22 @@ class VoiceChangerV2:
         while getattr(self, "_tts_reloading", False):
             time.sleep(0.05)
         clauses = split_clauses(text, by_sentence=True)
+        style_parts = [STYLE_PRESETS[idx][1] for idx in sorted(self.style_sel) if STYLE_PRESETS[idx][1]]
+        custom_style = self.style_custom.get().strip()
+        if custom_style:
+            style_parts.append(custom_style)
+        style_text = " ".join(style_parts)
         for i, clause in enumerate(clauses):
             try:
                 if self.tts_cpu is not None:
                     first_ms, total_ms = self.tts_cpu.synthesize(
                         clause, lambda a: self.play_queue.put(a),
-                        style=("".join(STYLE_PRESETS[i][1] for i in sorted(self.style_sel)) + self.style_custom.get().strip()))
+                        style=style_text)
                 else:
                     t0 = time.perf_counter()
                     res = self.tts_gpu.synthesize_speaker(
                         clause, self.spk_var.get(),
-                        style_caption=("".join(STYLE_PRESETS[i][1] for i in sorted(self.style_sel)) + self.style_custom.get().strip()) or None)
+                        style_caption=style_text or None)
                     arr = res.audio.detach().float().cpu().numpy()
                     if arr.ndim == 2:
                         arr = arr[0] if arr.shape[0] <= 2 else arr[:, 0]
@@ -1184,11 +1172,16 @@ class VoiceChangerV2:
             except Exception as e:
                 self._log(f"[合成エラー] {e}")
 
+    ## 固有名詞登録・ミュート・マイクテスト・停止
     def _open_hotwords(self):
         hw = ROOT / "config" / "hotwords.txt"
         hw.parent.mkdir(parents=True, exist_ok=True)
         if not hw.is_file():
-            hw.write_text("# 1行に1語、固有名詞を登録\n", encoding="utf-8")
+            example = ROOT / "config" / "hotwords.example.txt"
+            if example.is_file():
+                shutil.copyfile(example, hw)
+            else:
+                hw.write_text("# 1行に1語、固有名詞を登録\n", encoding="utf-8")
         try:
             os.startfile(str(hw))
         except Exception as e:

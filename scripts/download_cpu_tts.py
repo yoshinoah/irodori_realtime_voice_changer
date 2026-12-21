@@ -35,8 +35,6 @@ SUMMARY_FILE: Path | None = None
 
 
 ## 失敗理由の要約を残す
-## setup.pyの締めの案内でも理由が分かるよう、理由と対処だけを
-## ファイルへ書く（エラー表示が画面の上の方へ流れても読める）
 def record_error_summary(message: str) -> None:
     if SUMMARY_FILE is None:
         return
@@ -167,7 +165,6 @@ def fetch_model() -> None:
 
 
 ## プログラム取得
-## say.exeは現行GUIで未使用のため取得しない
 def fetch_binary_from_config() -> bool:
     ok = True
     for key in ("worker",):
@@ -227,7 +224,6 @@ def build_from_source() -> None:
          "-DIRODORI_SAY_ONLY=ON",
          "-DCMAKE_CXX_FLAGS=-D_USE_MATH_DEFINES -DNOMINMAX",
          "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"], check=True)
-    ## say.exeは作らない（workerだけビルドする）
     subprocess.run(["cmake", "--build", str(src / "build-win"),
                     "--target", "irodori-cpu-worker", "-j", "2"],
                    check=True)

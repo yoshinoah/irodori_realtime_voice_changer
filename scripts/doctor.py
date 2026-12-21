@@ -58,7 +58,7 @@ def main() -> int:
     except Exception:
         pass
 
-    ## say.exeは現行GUIでは未使用のため作らない・表示しない
+    ## 必要ファイルの確認
     for rel, label, required in [
             ("bin/irodori-cpu-worker.exe", "CPU音声合成プログラム", True),
             ("third_party/Irodori-TTS", "Irodori-TTS本体 (third_party)", True)]:
