@@ -71,6 +71,7 @@ STYLE_PRESETS = [
     ("早口", "早口でテンポよく話す。明瞭さを保ちながら速い速度で語る。"),
     ("ゆっくり", "ゆっくりと丁寧に話す。間を取りながら、落ち着いた速度で語る。"),
 ]
+DEFAULT_STYLE_COUNT = len(STYLE_PRESETS)
 
 ## 配色
 BG = "#181a20"
@@ -367,82 +368,74 @@ class VoiceChangerV2:
         self._select_default(self.outputs, self.out_combo, def_out)
 
         self._update_summary()
-        style_frame = ttk.LabelFrame(settings, text="話し方", padding=8)
+        style_frame = ttk.LabelFrame(settings, text="話し方（1つ選択・長文で指定）", padding=8)
         style_frame.pack(fill=tk.X, pady=(6, 0))
-        self.style_sel = {0}
-        self.style_btns = []
+        self.style_idx = 0
+        self.style_rows: list[tk.Label] = []
         style_wrap = ttk.Frame(style_frame)
         style_wrap.pack(fill=tk.X)
-        style_canvas = tk.Canvas(style_wrap, height=200, bg=BG,
-                                 highlightthickness=0)
+        style_canvas = tk.Canvas(style_wrap, height=190, bg=SURFACE,
+                                 highlightthickness=1, highlightbackground=LINE)
         style_canvas.pack(side=tk.LEFT, fill=tk.X, expand=True)
         style_scroll = ttk.Scrollbar(style_wrap, orient=tk.VERTICAL,
                                      command=style_canvas.yview)
         style_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         style_canvas.config(yscrollcommand=style_scroll.set)
-        style_row = ttk.Frame(style_canvas)
-        style_canvas.create_window((0, 0), window=style_row, anchor=tk.NW,
-                                   width=620)
-        style_row.bind("<Configure>", lambda _e: style_canvas.config(
+        self._style_list = tk.Frame(style_canvas, bg=LINE)
+        style_win = style_canvas.create_window((0, 0), window=self._style_list, anchor=tk.NW)
+        style_canvas.bind("<Configure>", lambda e: style_canvas.itemconfig(style_win, width=e.width))
+        self._style_list.bind("<Configure>", lambda _e: style_canvas.config(
             scrollregion=style_canvas.bbox("all")))
-        for c in range(3):
-            style_row.columnconfigure(c, weight=1, uniform="style")
-        def _select_style(idx):
-            if idx == 0:
-                self.style_sel = {0}
-            else:
-                self.style_sel.discard(0)
-                if idx in self.style_sel:
-                    self.style_sel.discard(idx)
-                else:
-                    self.style_sel.add(idx)
-                if not self.style_sel:
-                    self.style_sel = {0}
-            for i, btn in enumerate(self.style_btns):
-                on = i in self.style_sel
-                btn.config(bg="#ffd54f" if on else "#555555",
-                           fg="#3d2e00" if on else "white")
+
         _style_file = ROOT / "config" / "style_presets.json"
         try:
             for item in json.loads(_style_file.read_text(encoding="utf-8")):
-                STYLE_PRESETS.append((item["label"], item["text"]))
+                text = (item.get("text") or "").strip()
+                if text:
+                    STYLE_PRESETS.append((text, text))
         except Exception:
             pass
-        for idx, (label, _cap) in enumerate(STYLE_PRESETS):
-            btn = tk.Button(style_row, text=label, relief=tk.FLAT,
-                            font=(FONT, 10, "bold"), padx=6, pady=8,
-                            command=lambda i=idx: _select_style(i))
-            btn.grid(row=idx // 3, column=idx % 3, sticky=tk.EW, padx=2, pady=2)
-            self.style_btns.append(btn)
-        _select_style(0)
-        ttk.Label(style_frame, text="複数選べます。標準は指定なしの話し方です。",
-                  foreground=MUTED).pack(anchor=tk.W, pady=(4, 0))
+        self._rebuild_style_list()
+
         custom_row = ttk.Frame(style_frame)
         custom_row.pack(fill=tk.X, pady=(6, 0))
-        ttk.Label(custom_row, text="自由指定:").pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Label(custom_row, text="長文を追加:").pack(side=tk.LEFT, padx=(0, 6))
         self.style_custom = tk.Entry(custom_row, font=(FONT, 9))
         self.style_custom.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        def _add_style_preset():
-            text = self.style_custom.get().strip()
-            if not text:
-                return
-            label = text[:8]
-            STYLE_PRESETS.append((label, text))
+
+        def _save_custom_styles():
             try:
-                saved = [{"label": l, "text": t} for l, t in STYLE_PRESETS[8:]]
+                saved = [{"label": t, "text": t}
+                         for _l, t in STYLE_PRESETS[DEFAULT_STYLE_COUNT:]]
+                _style_file.parent.mkdir(parents=True, exist_ok=True)
                 _style_file.write_text(json.dumps(saved, ensure_ascii=False),
                                        encoding="utf-8")
             except Exception:
                 pass
-            idx = len(STYLE_PRESETS) - 1
-            btn = tk.Button(style_row, text=label, relief=tk.FLAT,
-                            font=(FONT, 10, "bold"), padx=6, pady=8,
-                            command=lambda i=idx: _select_style(i))
-            btn.grid(row=idx // 3, column=idx % 3, sticky=tk.EW, padx=2, pady=2)
-            self.style_btns.append(btn)
-            _select_style(idx)
-        tk.Button(custom_row, text="モード追加", relief=tk.FLAT, padx=10, pady=4,
+
+        def _add_style_preset():
+            text = self.style_custom.get().strip()
+            if not text:
+                return
+            STYLE_PRESETS.append((text, text))
+            _save_custom_styles()
+            self.style_custom.delete(0, tk.END)
+            self.style_idx = len(STYLE_PRESETS) - 1
+            self._rebuild_style_list()
+
+        def _delete_style_preset():
+            if self.style_idx < DEFAULT_STYLE_COUNT:
+                messagebox.showinfo("話し方", "標準・初期プリセットは削除できません。")
+                return
+            STYLE_PRESETS.pop(self.style_idx)
+            _save_custom_styles()
+            self.style_idx = min(self.style_idx, len(STYLE_PRESETS) - 1)
+            self._rebuild_style_list()
+
+        tk.Button(custom_row, text="追加", relief=tk.FLAT, padx=10, pady=4,
                   command=_add_style_preset).pack(side=tk.LEFT, padx=(6, 0))
+        tk.Button(custom_row, text="削除", relief=tk.FLAT, padx=10, pady=4,
+                  command=_delete_style_preset).pack(side=tk.LEFT, padx=(4, 0))
 
         ## 声質コントロール
         self._pitch_semi = 0.0
@@ -564,6 +557,30 @@ class VoiceChangerV2:
                 combo.current(i)
                 return
         combo.current(0)
+
+    ## 話し方リストの選択・再描画
+    def _select_style(self, idx: int):
+        if not 0 <= idx < len(STYLE_PRESETS):
+            idx = 0
+        self.style_idx = idx
+        for i, row in enumerate(self.style_rows):
+            on = i == self.style_idx
+            row.config(bg="#1565c0" if on else SURFACE,
+                       fg="white" if on else DARK_TEXT)
+
+    def _rebuild_style_list(self):
+        for w in self._style_list.winfo_children():
+            w.destroy()
+        self.style_rows = []
+        for idx, (_label, cap) in enumerate(STYLE_PRESETS):
+            text = "標準（指定なし）" if idx == 0 else cap
+            row = tk.Label(self._style_list, text=text, anchor=tk.W,
+                           justify=tk.LEFT, wraplength=580,
+                           font=(FONT, 9), padx=8, pady=5, cursor="hand2")
+            row.pack(fill=tk.X, pady=(0, 1))
+            row.bind("<Button-1>", lambda _e, i=idx: self._select_style(i))
+            self.style_rows.append(row)
+        self._select_style(self.style_idx)
 
     ## CUDAが使えるか
     def _cuda_available(self):
@@ -1142,11 +1159,7 @@ class VoiceChangerV2:
         while getattr(self, "_tts_reloading", False):
             time.sleep(0.05)
         clauses = split_clauses(text, by_sentence=True)
-        style_parts = [STYLE_PRESETS[idx][1] for idx in sorted(self.style_sel) if STYLE_PRESETS[idx][1]]
-        custom_style = self.style_custom.get().strip()
-        if custom_style:
-            style_parts.append(custom_style)
-        style_text = " ".join(style_parts)
+        style_text = STYLE_PRESETS[self.style_idx][1] if 0 <= self.style_idx < len(STYLE_PRESETS) else ""
         for i, clause in enumerate(clauses):
             try:
                 if self.tts_cpu is not None:
@@ -1302,7 +1315,7 @@ class VoiceChangerV2:
                 "steps": self.steps_var.get(),
                 "input": self.in_combo.get(),
                 "output": self.out_combo.get(),
-                "style_sel": sorted(self.style_sel),
+                "style_idx": self.style_idx,
                 "style_custom": self.style_custom.get(),
                 "pitch": self._pitch_semi,
                 "speed": self._speed,
@@ -1336,13 +1349,10 @@ class VoiceChangerV2:
                                (self.out_combo, "output")):
                 if d.get(key) in list(combo["values"]):
                     combo.set(d[key])
-            if d.get("style_sel"):
-                self.style_sel = {i for i in d["style_sel"]
-                                  if 0 <= i < len(STYLE_PRESETS)} or {0}
-                for i, btn in enumerate(self.style_btns):
-                    on = i in self.style_sel
-                    btn.config(bg="#ffd54f" if on else "#555555",
-                               fg="#3d2e00" if on else "white")
+            if "style_idx" in d and isinstance(d["style_idx"], int):
+                self._select_style(d["style_idx"])
+            elif d.get("style_sel"):
+                self._select_style(int(d["style_sel"][0]))
             if d.get("style_custom"):
                 self.style_custom.insert(0, d["style_custom"])
             self._pitch_semi = float(d.get("pitch", 0.0))
