@@ -22,7 +22,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 ## できること
 
 - 音声認識: DeNA版Parakeet-ja dialogue（CPU 4/6/8スレッド / GPU）
-- 音声合成: Irodori-TTS（CPU 4/6/8スレッド / GPU 2・4ステップ切替）、または VOICEVOX（起動中）連携
+- 音声合成: Irodori-TTS（CPU 4/6/8スレッド: C++製ランタイム `irodori-cpu` ＋ GGUF量子化モデルを常駐させて高速化 / GPU 2・4ステップ切替）、または VOICEVOX（起動中）連携
 - プリセット: 軽量4（省CPU）/ 標準6（おすすめ）/ 高速8（CPUに余裕があるとき）/ GPU（いずれもCPU系はVRAM 0）
 - 話者はWAVファイル（5〜30秒）から登録（画像選択・名前変更・削除・`←` / `→` ボタンで並び替え対応）
 - 認識文は文単位で順に合成・再生（40文字超の長文だけ読点で分割し、遅延をログに表示）
