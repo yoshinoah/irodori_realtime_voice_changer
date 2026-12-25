@@ -1,0 +1,203 @@
+# Irodori Realtime Voice Changer (CPU Offload) | 配信用・VRChat用
+
+DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声合成）を使った、**TTS 型のリアルタイムボイスチェンジャー**です。
+
+複雑な外部コネクタや複数ウィンドウの連携を省き、**「1 つのシンプルな画面で迷わず使えること」** と **「ゲームや PCVR（VRChat）と同時に動かせる軽さ」** を重視して設計しました。
+
+マイクで喋って声を変えるだけでなく、声を出せない場面や無言勢向けにテキスト打ち込みからの読み上げにも対応しています。
+
+音声認識・音声合成ともに CPU / GPU を自由に切り替えられ、全 CPU 構成や VOICEVOX 連携では **VRAM 0 MB** で動作するため、重いゲームや PCVR の邪魔をしません。
+
+話し終わりから声が出るまでの遅延は、環境にもよりますが、おおよそ **700〜1,000 ms**（約 0.7〜1.0 秒）程度です。
+
+- 作者: のん (@nozomi_nonbiri)
+- 詳しい解説・導入ガイド（note）: *準備中（公開後にリンクを追記します）*
+
+## 画面イメージ
+
+| メイン | オーディオ | 辞書・連携 |
+|---|---|---|
+| ![メイン画面](docs/images/main.png) | ![オーディオ画面](docs/images/audio.png) | ![辞書・連携画面](docs/images/dict_osc.png) |
+
+## できること
+
+- 音声認識: DeNA版Parakeet-ja dialogue（CPU 4/6/8スレッド / GPU）
+- 音声合成: Irodori-TTS（CPU 4/6/8スレッド / GPU 2・4ステップ切替）、または VOICEVOX（起動中）連携
+- プリセット: 軽量4（省CPU）/ 標準6（おすすめ）/ 高速8（CPUに余裕があるとき）/ GPU（いずれもCPU系はVRAM 0）
+- 話者はWAVファイル（5〜30秒）から登録（画像選択・名前変更・削除・`←` / `→` ボタンで並び替え対応）
+- 認識文は文単位で順に合成・再生（40文字超の長文だけ読点で分割し、遅延をログに表示）
+- 話し方プリセット（Irodori-TTS専用・1つ選択・長文追加・削除）
+- 声質コントロール（声の高さ・話す速さ・音量）
+- チャット読み上げ（マイクミュート中でもEnterでテキストから発声）
+- 辞書・連携タブ: 固有名詞（`hotwords.txt`）、置き換え辞書（`replace.txt`）、読み（フリガナ）辞書（`reading.txt`）、VRChatチャットボックス＆入力中（`...`）OSC表示
+- テスト発声（合成音声で動作確認）、ミュート、設定の自動保存・復元
+
+## 動作目安（実測）
+
+| 構成 | VRAM 目安 | 実測遅延（話し終わり → 初音） |
+|---|---|---|
+| **GPU 構成**（認識 GPU ＋ 合成 GPU INT8） | 約 2.6 GB | 約 600〜750 ms |
+| **ハイブリッド**（認識 CPU ＋ 合成 GPU） | 約 1.4 GB | 約 700〜850 ms |
+| **全 CPU 構成**（認識 CPU ＋ 合成 CPU） | **0 MB** | 約 650〜900 ms（4スレッド時は ~1,000 ms 前後） |
+| **VOICEVOX 連携**（認識 CPU ＋ VOICEVOX） | **0 MB** | 約 550〜750 ms 程度 |
+| **チャット読み上げ**（手打ち送信 → 初音） | 構成に準拠 | 約 250〜500 ms 程度（無音判定・音声認識なし） |
+
+※ 測定環境: Windows 11 / Intel Core i7-13700K / NVIDIA RTX 4070 Ti（無音判定 220〜240 ms 込み）。文の長さや PC の性能によって前後します。
+
+## 使い方
+
+### 1. 事前に必要なもの
+
+| 項目 | 必要度 | 補足 |
+|---|---|---|
+| **Windows 10 / 11** | 必須 | 64bit環境 |
+| **Python 3.12** | 必須 | [python.org](https://www.python.org/) から 3.12 系を導入（上流Irodori-TTSが 3.12 以上を要求するため） |
+| **Git** | フル版のみ必須 | `SETUP.bat` で Irodori-TTS 本体の取得に使用（`SETUP_VOICEVOX_ONLY.bat` では不要） |
+| **NVIDIA GPU（CUDA対応）** | GPU構成のみ必須 | CPU構成・VOICEVOX連携のみなら GPU 不要（VRAM 0 MB） |
+| **VB-Cable** | VRChat / Discord に流す場合 | 変換後の声をマイク入力として渡す仮想オーディオケーブル（[VB-Audio Virtual Cable](https://vb-audio.com/Cable/)） |
+| **VOICEVOX** | VOICEVOX連携を使う場合 | 音声合成に VOICEVOX を使う場合は、あらかじめ起動しておく（利用時は各キャラ規約のクレジット表記必須） |
+
+### 2. インストール手順
+
+1. GitHubページ（https://github.com/yoshinoah/irodori_realtime_voice_changer）で **「Code」→「Download ZIP」** を選んでダウンロードし、好きな場所に展開（解凍）する（`git clone https://github.com/yoshinoah/irodori_realtime_voice_changer.git` でも可）
+2. 使いたい構成に合わせて、初回のみ以下のどちらかをダブルクリックする：
+   - **通常（Irodori-TTS ＋ VOICEVOX 両対応）**: **`SETUP.bat`** をダブルクリック
+   - **VOICEVOX のみ使う（軽量導入）**: **`SETUP_VOICEVOX_ONLY.bat`** をダブルクリック（Irodori-TTS 本体や GGUF モデル約 3〜4 GB の取得をスキップ）
+
+※ 初回セットアップと初回起動ではモデルをダウンロードします（ネットワーク接続が必要です）。
+
+### 3. 起動したあとの声の出し方
+
+1. **`START.bat`** をダブルクリックして GUI を起動する
+2. **声を用意する**
+   - **Irodori-TTS を使う場合**：メインタブの **「+ WAVを登録」** から参照音声（5〜30秒のきれいな WAV）を登録し、表示された話者タイルをクリックして選択する
+   - **VOICEVOX を使う場合**：あらかじめ VOICEVOX を起動しておき、オーディオタブの **「音声合成」** を **`VOICEVOX (起動中)`** に変更し、**「VOICEVOX話者」** から声を選ぶ
+3. **マイクと出力先を選ぶ（オーディオタブ）**
+   - **「マイク入力」**：使用するマイク（VRChat / Steam Link の場合は `マイク (Steam Streaming Microphone)`）
+   - **「出力」**：
+     - まず自分の耳で試す場合 → 普段のイヤホン／スピーカー
+     - VRChat や Discord に流す場合 → **`CABLE Input (VB-Audio Virtual Cable)`** を選び、VRChat / Discord 側のマイク設定を **`CABLE Output (VB-Audio Virtual Cable)`** にする
+   - ※ アプリ起動後に Steam Link やイヤホンを繋いだ場合は **「デバイス更新」** を押す
+4. **メインタブで「開始」を押す**
+   - 状態表示が **`● 動作中`** になったら、まず **「テスト発声」** を押して合成音声が鳴るか確認する
+   - マイクに向かって話す（または一番下の **「チャット読み上げ」** に文字を打って Enter）と、変換された声が流れます
+
+---
+
+### 4. 各タブ・ボタンの意味
+
+#### メインタブ
+
+| 項目・ボタン | 意味・役割 |
+|---|---|
+| **話者タイル（`←` / `→`）** | Irodori-TTS で使う声を選択（上の `←` / `→` ボタンで並び替え可能） |
+| **`+ WAVを登録`** | 参照音声（5〜30秒 WAV）から話者プロファイル（GPU用 `.pt` ＋ CPU用 `.voice.gguf`）を作成 |
+| **`画像を選択`** | 選択中の話者タイルに表示する画像（PNG / JPG 等）を設定 |
+| **`名前を変更`** | 選択中の話者の表示名を変更 |
+| **`削除`** | 選択中の話者プロファイルを削除 |
+| **`しきい値`** | 声として拾い始める音量の基準（雑音を拾うなら上げ、小さい声が切れるなら下げる） |
+| **`無音判定`** | 話し終わりを確定するまでの無音時間（ms）。短いほど応答が速く、長いほど間を取っても途切れにくい |
+| **音量メーター** | 現在のマイク入力レベルを表示（しきい値を超えると緑に反応） |
+| **`開始`** | 音声認識・音声合成を読み込み、リアルタイム変換を開始 |
+| **`停止`** | 変換と音声入出力を停止 |
+| **`テスト発声`** | 現在の音声合成設定（Irodori / VOICEVOX）でテスト文を 1 回再生（生声は流れません） |
+| **`ミュート`** | マイク入力を一時停止（ミュート中でも下の「チャット読み上げ」は使用可能） |
+| **状態表示ボックス** | 現在の状態（`● 未開始` / `● モデル読み込み中...` / `● 動作中` / `● ミュート中` / `● 停止中`） |
+| **`リアルタイムログ`** | 認識結果・置き換え結果・遅延内訳・エラーなどをリアルタイム表示 |
+| **`チャット読み上げ`＋`送信`** | テキスト入力から直接読み上げ（Enter キーでも送信。無言勢モードや動作確認に便利） |
+
+#### オーディオタブ
+
+| 項目・ボタン | 意味・役割 |
+|---|---|
+| **`プリセット`** | 音声認識と音声合成の組み合わせを一括設定（`軽量 4` / `標準 6` / `高速 8` / `GPU`） |
+| **`音声認識`** | 認識エンジン（DeNA Parakeet）の実行先を選択（`CPU 4/6/8スレッド` / `GPU`） |
+| **`音声合成`** | 合成エンジンを選択（`CPU 4/6/8スレッド` / `GPU` / `VOICEVOX (起動中)`） |
+| **`ステップ`（2 / 4）** | GPU 合成時の推論ステップ数（2 は速さ優先、4 は音質・読み精度寄り。CPU 時は 4 固定） |
+| **`マイク入力`** | 音声を取り込むマイクデバイスを選択 |
+| **`出力`** | 合成音声を流す出力先を選択（イヤホン、または VRChat 向け `CABLE Input`） |
+| **`デバイス更新`** | 停止中に押すとオーディオ機器を再スキャン（起動後に繋いだ Steam Link 等を反映） |
+| **`VOICEVOX話者`＋`取得`** | VOICEVOX 選択時のみ有効。起動中の VOICEVOX から話者・スタイル一覧を取得して選択 |
+| **`話し方`（Irodori-TTS専用）** | 声の雰囲気を 1 つ選択（VOICEVOX では無効）。下の `長文を追加` → `モード追加` / `削除` で自作プリセットも保存可能 |
+| **`声質コントロール`** | `声の高さ`（±6半音）・`話す速さ`（0.70x〜1.40x）・`音量`（±12dB）を調整（※音量以外を変えると、特にCPU合成時にプツプツ音や声の破綻が起きる場合があります） |
+
+#### 辞書・連携タブ
+
+| 項目・ボタン | 意味・役割 |
+|---|---|
+| **`固有名詞を開く`**（`config/hotwords.txt`） | 音声認識の段階で出やすくしたい固有名詞・造語を 1 行 1 語で登録（保存後、停止→開始で反映） |
+| **`置き換え辞書を開く`**（`config/replace.txt`） | 固定の誤変換を修正（書式: `変換前=変換後`、例: `金巻紙=黄巻紙`）。ログ・VRCチャット・音声すべてに保存後すぐ反映 |
+| **`読み辞書を開く`**（`config/reading.txt`） | 音声の読み方（フリガナ）だけ変更（書式: `表記=よみがな`、例: `黄巻紙=きまきがみ`）。VRCチャット表示は元の表記のまま、保存後すぐ反映 |
+| **`VRChatチャットボックスに表示`** | 認識テキスト（およびチャット読み上げ文）を VRChat の頭上チャットボックスへ OSC 送信（`UDP 127.0.0.1:9000`） |
+| **`話し始めに「入力中（...）」も表示`** | マイクで話し始めた瞬間に VRChat 頭上へ `...` を表示（`/chatbox/typing`）。送信・停止時に自動消去 |
+
+※ 各辞書ファイル（`hotwords.txt` / `replace.txt` / `reading.txt`）では、**先頭に `#` が付いている行はメモ扱いで無効**になります。有効にしたい行は先頭の `#` を外して書いてください。
+※ VRChat 連携を使う場合は、VRChat 側のラジアルメニュー → **Options → OSC → Enabled** をオンにしてください。
+
+## フォルダ構成
+
+```
+src/irodori_opt/
+  gui_app.py       GUI本体
+  asr_opt.py       音声認識（Parakeetのみ）
+  tts_generic.py   音声合成（汎用・GPU）
+  tts_personal.py  音声合成（固定話者・軽量化）
+  tts_cpu.py       音声合成（CPU・外部プログラム+GGUF、VRAM 0）
+  integrations.py  外部連携・補助（VRChat OSC / 置き換え・読み辞書 / VOICEVOX）
+scripts/           セットアップ・取得・起動前チェック
+speakers/          話者プロファイル
+speaker_images/    話者タイル画像
+voices/            CPU用声ファイル
+models/            モデル（初回取得）
+bin/               CPU用プログラム（配布バイナリ）
+config/            設定・固有名詞・置き換え辞書・読み辞書・追加した話し方
+```
+
+## セットアップの詳細（開発者向け）
+
+`SETUP.bat` が実行する `scripts/setup.py` は、次のことを行います。
+
+1. `.venv-gui`（単一の仮想環境）を作成し、GUI・音声認識・音声合成の
+   依存を導入する。版は開発PCで動作確認済みの組み合わせ
+   （NeMo 2.7.3 + transformers 5.27.1）に固定
+2. `third_party/Irodori-TTS` を取得する
+3. CPU用モデルGGUF（約1.76GB）を `models/` へ取得し、
+   サイズとSHA-256を検証する
+4. CPU用プログラムを `bin/` へ取得する
+
+手動で実行する場合:
+
+```bat
+git clone <このリポジトリ> irodori-realtime-voice-changer
+cd irodori-realtime-voice-changer
+py -3.12 scripts\setup.py --torch-index-url https://download.pytorch.org/whl/cu126
+.venv-gui\Scripts\python.exe scripts\doctor.py
+```
+
+CPU用プログラムをソースからビルドする場合は、
+Git / CMake / Ninja / LLVM(Clang) / Visual Studio 2022 Build Tools
+（C++ x64ツール + Windows SDK）が必要です。
+
+```bat
+py -3.12 scripts\download_cpu_tts.py --build-from-source
+py -3.12 scripts\download_cpu_tts.py --from-dir <ビルド済みフォルダ>
+```
+
+### 配置場所の変更（環境変数）
+
+既定はリポジトリ内の `bin/` `models/` `speakers/` `speaker_images/`
+`voices/` です。別の場所を使う場合は `IRODORI_VC_ROOT` /
+`IRODORI_VC_WORKER_EXE` / `IRODORI_VC_MODEL_DIR` /
+`IRODORI_VC_SPEAKERS_DIR` / `IRODORI_VC_SPEAKER_IMAGES_DIR` /
+`IRODORI_VC_VOICES_DIR` / `IRODORI_VC_OUTPUTS_DIR` で指定できます。
+
+## ライセンス・注意
+
+コードはMIT License（LICENSE参照）。モデル重み・話者プロファイルは
+同梱しません。利用モデル・ランタイムの出典とライセンスは
+NOTICE.md を参照してください（CC BY 4.0の出典表記を含む）。
+本人の同意なく特定人物の声を複製・なりすましに使わないでください。
+
+## 動作確認
+
+- Windows / Python 3.12 クリーン環境にて、セットアップからGUI起動・GPU合成・CPU合成まで動作確認済み。

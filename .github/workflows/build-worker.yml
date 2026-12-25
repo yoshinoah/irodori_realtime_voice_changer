@@ -1,0 +1,51 @@
+name: Build CPU worker
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    # windows-latest (VS2026) のMSVC STLはClang 22以上を要求し、
+    # chocoのLLVM (Clang 20) と合わない。ローカル成功条件のVS2022にそろえる
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone irodori-CPU-windows
+        run: git clone https://github.com/zapabob/irodori-CPU-windows cpu-src
+      - name: Checkout pinned commit
+        working-directory: cpu-src
+        run: git checkout d7f187ed2f4d41b49cac38bf5e186f8ea894d4f2
+      - name: Apply patch
+        run: Copy-Item patch/windows-worker-main.cpp cpu-src/tools/windows-worker-main.cpp -Force
+      - name: Install tools
+        run: choco install ninja llvm -y
+      - name: Configure
+        working-directory: cpu-src
+        # ローカルでビルド成功した scripts/download_cpu_tts.py と同じ設定にそろえる
+        run: cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DIRODORI_SAY_ONLY=ON "-DCMAKE_CXX_FLAGS=-D_USE_MATH_DEFINES -DNOMINMAX" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - name: Build
+        working-directory: cpu-src
+        # say.exeは現行GUIで未使用のため作らない
+        run: cmake --build build-win --target irodori-cpu-worker
+      - name: Package
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item cpu-src/build-win/irodori-cpu-worker.exe dist/
+          Compress-Archive dist/* irodori-cpu-windows.zip
+          Get-FileHash irodori-cpu-windows.zip -Algorithm SHA256 | Format-List
+          # download_config.json に設定する単体exeのSHA-256
+          Get-FileHash dist/irodori-cpu-worker.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irodori-cpu-windows
+          path: irodori-cpu-windows.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          # zipに加え、download_cpu_tts.py が単体で取得するexeも載せる
+          files: |
+            irodori-cpu-windows.zip
+            dist/irodori-cpu-worker.exe
