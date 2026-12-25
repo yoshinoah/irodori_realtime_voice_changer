@@ -175,12 +175,13 @@ class VoicevoxClient:
 
     def synthesize_48k(self, text: str, speaker_id: int) -> np.ndarray:
         """VOICEVOX で音声合成し、48kHz float32 モノラル配列を返す。"""
+        synth_timeout = max(self.timeout, 30.0)
         q_params = urllib.parse.urlencode({"text": text, "speaker": int(speaker_id)})
         q_req = urllib.request.Request(
             f"{self.base_url}/audio_query?{q_params}", data=b"", method="POST"
         )
         try:
-            with urllib.request.urlopen(q_req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(q_req, timeout=synth_timeout) as resp:
                 query_bytes = resp.read()
         except Exception as e:
             raise RuntimeError(f"VOICEVOX audio_query 失敗: {e}") from e
@@ -193,7 +194,7 @@ class VoicevoxClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(s_req, timeout=max(self.timeout, 15.0)) as resp:
+            with urllib.request.urlopen(s_req, timeout=synth_timeout) as resp:
                 wav_bytes = resp.read()
         except Exception as e:
             raise RuntimeError(f"VOICEVOX synthesis 失敗: {e}") from e
