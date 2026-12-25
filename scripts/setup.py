@@ -91,7 +91,7 @@ def main() -> int:
     torch_cmd = [str(py), "-m", "pip", "install"]
     if args.torch_index_url:
         torch_cmd += ["--index-url", args.torch_index_url]
-    run(torch_cmd + ["torch", "torchaudio"], "torchの導入")
+    run(torch_cmd + ["torch<2.15", "torchaudio<2.15"], "torchの導入")
 
     ## 1段階目: NeMo一式（transformersは4.57系が入る）
     gui_pkgs = ["huggingface-hub>=0.34.0",
