@@ -561,7 +561,7 @@ class VoiceChangerV2:
         ).pack(anchor=tk.W, pady=(4, 0))
 
         ttk.Label(settings,
-                  text="Irodori-TTS / DeNA Parakeet / sherpa-onnx / irodori-cpu 使用（MIT / CC BY 4.0 / Apache-2.0）作者: のん (@nozomi_nonbiri)",
+                  text="Irodori-TTS / Parakeet / sherpa-onnx / irodori-cpu（MIT / CC BY 4.0 / Apache-2.0）作者: のん (@nozomi_nonbiri)",
                   foreground=MUTED, font=(FONT, 8)).pack(side=tk.BOTTOM, anchor=tk.W, pady=(10, 0))
 
     def _build_extra_tab(self, extra):
