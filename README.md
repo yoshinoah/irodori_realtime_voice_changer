@@ -105,7 +105,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 | **`マイク入力`** | 音声を取り込むマイクデバイスを選択 |
 | **`出力`** | 合成音声を流す出力先を選択（イヤホン、または VRChat 向け `CABLE Input`） |
 | **`デバイス更新`** | 停止中に押すとオーディオ機器を再スキャン（起動後に繋いだ Steam Link 等を反映） |
-| **`VOICEVOX話者`＋`取得`** | VOICEVOX 選択時のみ有効。起動中の VOICEVOX から話者・スタイル一覧を取得して選択 |
+| **`VOICEVOX話者`＋`話者更新`** | VOICEVOX 選択時のみ有効。起動中の VOICEVOX から話者・スタイル一覧を再取得して選択 |
 | **`話し方`（Irodori-TTS専用）** | 声の雰囲気を 1 つ選択（VOICEVOX では無効）。下の `長文を追加` → `モード追加` / `削除` で自作プリセットも保存可能 |
 | **`声質コントロール`** | `声の高さ`（±6半音）・`話す速さ`（0.70x〜1.40x）・`音量`（±12dB）を調整（※音量以外を変えると、特にCPU合成時にプツプツ音や声の破綻が起きる場合があります） |
 
@@ -129,7 +129,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 | **GPU 構成**（認識 GPU ＋ 合成 GPU INT8） | 約 2.6 GB | 約 600〜750 ms |
 | **ハイブリッド**（認識 CPU ＋ 合成 GPU） | 約 1.4 GB | 約 700〜850 ms |
 | **全 CPU 構成**（認識 CPU ＋ 合成 CPU） | **0 MB** | 約 650〜900 ms（4スレッド時は ~1,000 ms 前後） |
-| **VOICEVOX 連携**（認識 CPU ＋ VOICEVOX） | **0 MB** | 約 550〜750 ms 程度 |
+| **VOICEVOX 連携**（認識 CPU ＋ VOICEVOX） | **0 MB**（VOICEVOX CPU時） | 約 550〜750 ms（VOICEVOX GPU時）/ 約 1,200〜1,600 ms（VOICEVOX CPU時） |
 | **チャット読み上げ**（手打ち送信 → 初音） | 構成に準拠 | 約 250〜500 ms 程度（無音判定・音声認識なし） |
 
 ※ 測定環境: Windows 11 / Intel Core i7-13700K / NVIDIA RTX 4070 Ti（無音判定 220〜240 ms 込み）。文の長さや PC の性能によって前後します。
@@ -159,13 +159,16 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 ```
 src/irodori_opt/
-  gui_app.py       GUI本体
-  asr_opt.py       音声認識（Parakeetのみ）
-  tts_generic.py   音声合成（汎用・GPU）
-  tts_personal.py  音声合成（固定話者・軽量化）
-  tts_cpu.py       音声合成（CPU・外部プログラム+GGUF、VRAM 0）
-  integrations.py  外部連携・補助（VRChat OSC / 置き換え・読み辞書 / VOICEVOX）
-scripts/           セットアップ・取得・起動前チェック
+  gui_app.py        GUI本体
+  audio_pipeline.py デバイス管理・ピッチ/話速加工・再生バッファ・VAD
+  speaker_store.py  話者プロファイル・画像・並び順管理
+  asr_opt.py        音声認識（Parakeetのみ）
+  tts_generic.py    音声合成（汎用・GPU）
+  tts_personal.py   音声合成（固定話者・軽量化）
+  tts_cpu.py        音声合成（CPU・外部プログラム+GGUF、VRAM 0）
+  integrations.py   外部連携・補助（VRChat OSC / 置き換え・読み辞書 / VOICEVOX）
+tests/              コアロジック単体テスト
+scripts/            セットアップ・取得・起動前チェック
 speakers/          話者プロファイル
 speaker_images/    話者タイル画像
 voices/            CPU用声ファイル
