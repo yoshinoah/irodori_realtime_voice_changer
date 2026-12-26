@@ -159,13 +159,16 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 ```
 src/irodori_opt/
-  gui_app.py       GUI本体
-  asr_opt.py       音声認識（Parakeetのみ）
-  tts_generic.py   音声合成（汎用・GPU）
-  tts_personal.py  音声合成（固定話者・軽量化）
-  tts_cpu.py       音声合成（CPU・外部プログラム+GGUF、VRAM 0）
-  integrations.py  外部連携・補助（VRChat OSC / 置き換え・読み辞書 / VOICEVOX）
-scripts/           セットアップ・取得・起動前チェック
+  gui_app.py        GUI本体
+  audio_pipeline.py デバイス管理・ピッチ/話速加工・再生バッファ・VAD
+  speaker_store.py  話者プロファイル・画像・並び順管理
+  asr_opt.py        音声認識（Parakeetのみ）
+  tts_generic.py    音声合成（汎用・GPU）
+  tts_personal.py   音声合成（固定話者・軽量化）
+  tts_cpu.py        音声合成（CPU・外部プログラム+GGUF、VRAM 0）
+  integrations.py   外部連携・補助（VRChat OSC / 置き換え・読み辞書 / VOICEVOX）
+tests/              コアロジック単体テスト
+scripts/            セットアップ・取得・起動前チェック
 speakers/          話者プロファイル
 speaker_images/    話者タイル画像
 voices/            CPU用声ファイル
