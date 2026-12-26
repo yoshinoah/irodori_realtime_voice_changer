@@ -44,6 +44,27 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 ※ 測定環境: Windows 11 / Intel Core i7-13700K / NVIDIA RTX 4070 Ti（無音判定 220〜240 ms 込み）。文の長さや PC の性能によって前後します。
 
+## 軽量化・高速化の仕組み
+
+ゲームや PCVR と同時に動かせるよう、GPU モード・CPU モードそれぞれで推論最適化を行っています。
+
+### GPU モード（PyTorch / VRAM 約 2.6 GB）
+
+- **INT8 量子化（W8A16 / `torchao`）**: Irodori-TTS 本体の重みを INT8 化し、音質を保ったまま VRAM 使用量を大幅削減
+- **2フェーズ話者キャッシュ ＋ Encoder 枝刈り**: 参照 WAV を登録時に 1 回だけ約 48 KB の潜在テンソル（`.pt`）へ変換して保存し、推論時に不要な DACVAE Encoder を VRAM から解放（約 -210 MB）
+- **発話間 Speaker KV-Cache の事前固定化**: 固定話者では参照音声側の Cross-Attention（Key / Value）が毎回同じため、起動時に 1 回だけ計算して GPU に常駐させ、出力差ゼロのまま毎発話の再計算を省略
+- **PDD 2/4 ステップ推論 ＋ 蒸留デコーダー（`w384-48k`）**: DeNA 公開の蒸留モデル・デコーダーで推論ステップを短縮
+
+### CPU モード（C++ ワーカー / VRAM 0 MB）
+
+- **C++ 製ランタイム（`irodori-cpu`）の常駐ワーカー化**: Q8_0 量子化 GGUF モデルと話者ファイル（`.voice.gguf`）を起動時に 1 回だけメモリへ読み込み、発話ごとのモデル再読み込みを排除（`patch/windows-worker-main.cpp`）
+- **JSON Lines によるストリーミング通信**: 合成できた音声チャンクから順次 Python 側へ返して再生することで、CPU 推論でも初音 250〜400 ms 台を実現（`tts_cpu.py`）
+- **音声認識の CPU オフロードとスレッド数制御**: Parakeet 側も CPU 実行に対応し、ゲームや PCVR と CPU を奪い合わないよう 4 / 6 / 8 スレッドを選択可能
+
+### 音声入出力の安定化
+
+- **WASAPI ネイティブ周期のコールバック入出力**: 出力をコールバック＋ステレオ 2ch 化し、Tkinter のメインスレッドでストリームを管理することで、Windows 環境特有の音割れ・COM 競合を回避
+
 ## 使い方
 
 ### 1. 事前に必要なもの
