@@ -284,7 +284,11 @@ class VoiceChangerV2:
         notebook.add(main, text="メイン")
         notebook.add(settings, text="オーディオ")
         notebook.add(extra, text="辞書・連携")
+        self._build_main_tab(main)
+        self._build_audio_tab(settings)
+        self._build_extra_tab(extra)
 
+    def _build_main_tab(self, main):
         ## GPU/VRAM表示
         self.gpu_frame = ttk.LabelFrame(main, text="GPU / VRAMモニター", padding=6)
         gpu_frame = self.gpu_frame
@@ -336,6 +340,98 @@ class VoiceChangerV2:
                   foreground=MUTED).pack(side=tk.LEFT)
         self._refresh_speakers()
 
+        ## マイクレベルと発話検出
+        vad_frame = ttk.LabelFrame(main, text="マイクレベルと発話検出", padding=6)
+        vad_frame.pack(fill=tk.X, pady=(0, 6))
+        r_v1 = ttk.Frame(vad_frame)
+        r_v1.pack(fill=tk.X)
+
+        self._vad_sliders = {}
+        def _slider(key, row, label, lo, hi, res, init, fmt, setter, width=10):
+            ttk.Label(row, text=label, width=width).pack(side=tk.LEFT)
+            val = ttk.Label(row, text=fmt(init), width=7)
+            val.pack(side=tk.LEFT)
+
+            def _cmd(v):
+                val.config(text=fmt(float(v)))
+                setter(float(v))
+                self._schedule_save()
+
+            sc = tk.Scale(row, from_=lo, to=hi, resolution=res,
+                          orient=tk.HORIZONTAL, showvalue=False, bg=BG,
+                          troughcolor=TROUGH, highlightthickness=0, command=_cmd)
+            sc.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+            sc.set(init)
+            self._vad_sliders[key] = sc
+
+        _slider("thresh", r_v1, "しきい値:", 0.001, 0.050, 0.001, self._thresh,
+                lambda v: f"{v:.3f}", self._set_thresh)
+        _slider("silence", r_v1, "無音判定:", 140, 500, 20, self._silence_ms,
+                lambda v: f"{int(v)}ms", self._set_silence, width=8)
+        self.meter = tk.Canvas(vad_frame, height=22, bg=SURFACE,
+                               highlightthickness=1, highlightbackground=LINE)
+        self.meter.pack(fill=tk.X, expand=True, pady=(4, 2))
+        self.vad_lbl = ttk.Label(vad_frame, text="待機中")
+        self.vad_lbl.pack(anchor=tk.W)
+
+        ## 開始・停止・状態表示
+        btn_frame = ttk.Frame(main)
+        btn_frame.pack(fill=tk.X, pady=(0, 6))
+        btn_frame.columnconfigure(4, weight=1)
+        self.start_btn = tk.Button(
+            btn_frame, text="開始", bg="#2e7d32", fg="white",
+            font=(FONT, 10, "bold"), relief=tk.FLAT, width=7, pady=6,
+            command=self._on_start)
+        self.start_btn.grid(row=0, column=0, sticky="ns", padx=(0, 6))
+        self.stop_btn = tk.Button(
+            btn_frame, text="停止", bg="#c62828", fg="white",
+            font=(FONT, 10, "bold"), relief=tk.FLAT, width=7, pady=6,
+            state=tk.DISABLED, command=self._on_stop)
+        self.stop_btn.grid(row=0, column=1, sticky="ns", padx=(0, 6))
+        self.test_btn = tk.Button(
+            btn_frame, text="テスト発声", bg="#1565c0", fg="white",
+            font=(FONT, 10, "bold"), relief=tk.FLAT, width=10, pady=6,
+            state=tk.DISABLED, command=self._on_test)
+        self.test_btn.grid(row=0, column=2, sticky="ns", padx=(0, 6))
+        self.muted = False
+        self.mute_btn = tk.Button(
+            btn_frame, text="ミュート", bg="#555555", fg="white",
+            font=(FONT, 10, "bold"), relief=tk.FLAT, width=9, pady=6,
+            command=self._on_mute)
+        self.mute_btn.grid(row=0, column=3, sticky="ns", padx=(0, 8))
+        self.status_box = tk.Frame(btn_frame, bg="#2b2e36", height=36,
+                                   highlightthickness=1,
+                                   highlightbackground="#8a8f98")
+        self.status_box.grid(row=0, column=4, sticky="nsew")
+        self.status_box.pack_propagate(False)
+        self.status_lbl = tk.Label(self.status_box, text="● 未開始",
+                                   bg="#2b2e36", fg="#9e9e9e",
+                                   font=(FONT, 11, "bold"))
+        self.status_lbl.pack(expand=True)
+
+        ## チャット読み上げ（BOTTOM固定でレイアウト縮小時の潰れを防ぐ）
+        chat_row = ttk.Frame(main)
+        chat_row.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+        ttk.Label(chat_row, text="チャット読み上げ:").pack(side=tk.LEFT, padx=(0, 6))
+        self.chat_entry = tk.Entry(chat_row, bg=SURFACE, fg=INK,
+                                   insertbackground="white", font=(FONT, 9))
+        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6), ipady=3)
+        self.chat_entry.bind("<Return>", lambda _e: self._on_send_chat())
+        self.chat_send_btn = tk.Button(
+            chat_row, text="送信", bg="#1565c0", fg="white",
+            font=(FONT, 9, "bold"), relief=tk.FLAT, padx=14, pady=3,
+            command=self._on_send_chat)
+        self.chat_send_btn.pack(side=tk.LEFT)
+
+        ## ログ
+        log_frame = ttk.LabelFrame(main, text="リアルタイムログ", padding=5)
+        log_frame.pack(fill=tk.BOTH, expand=True)
+        self.log_box = scrolledtext.ScrolledText(
+            log_frame, bg=SURFACE, fg=DARK_TEXT, font=(MONO, 9),
+            insertbackground="white", height=11, wrap=tk.WORD)
+        self.log_box.pack(fill=tk.BOTH, expand=True)
+
+    def _build_audio_tab(self, settings):
         ## プリセットとデバイス
         dev_frame = ttk.LabelFrame(settings, text="プリセットとオーディオデバイス", padding=6)
         dev_frame.pack(fill=tk.X, pady=(0, 6))
@@ -543,75 +639,7 @@ class VoiceChangerV2:
                   text="DeNA Irodori-TTS / DeNA Parakeet / irodori-cpu 使用（MIT / CC BY 4.0 / Apache-2.0）作者: のん (@nozomi_nonbiri)",
                   foreground=MUTED, font=(FONT, 8)).pack(side=tk.BOTTOM, anchor=tk.W, pady=(10, 0))
 
-        ## マイクレベルと発話検出
-        vad_frame = ttk.LabelFrame(main, text="マイクレベルと発話検出", padding=6)
-        vad_frame.pack(fill=tk.X, pady=(0, 6))
-        r_v1 = ttk.Frame(vad_frame)
-        r_v1.pack(fill=tk.X)
-
-        self._vad_sliders = {}
-        def _slider(key, row, label, lo, hi, res, init, fmt, setter, width=10):
-            ttk.Label(row, text=label, width=width).pack(side=tk.LEFT)
-            val = ttk.Label(row, text=fmt(init), width=7)
-            val.pack(side=tk.LEFT)
-
-            def _cmd(v):
-                val.config(text=fmt(float(v)))
-                setter(float(v))
-                self._schedule_save()
-
-            sc = tk.Scale(row, from_=lo, to=hi, resolution=res,
-                          orient=tk.HORIZONTAL, showvalue=False, bg=BG,
-                          troughcolor=TROUGH, highlightthickness=0, command=_cmd)
-            sc.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
-            sc.set(init)
-            self._vad_sliders[key] = sc
-
-        _slider("thresh", r_v1, "しきい値:", 0.001, 0.050, 0.001, self._thresh,
-                lambda v: f"{v:.3f}", self._set_thresh)
-        _slider("silence", r_v1, "無音判定:", 140, 500, 20, self._silence_ms,
-                lambda v: f"{int(v)}ms", self._set_silence, width=8)
-        self.meter = tk.Canvas(vad_frame, height=22, bg=SURFACE,
-                               highlightthickness=1, highlightbackground=LINE)
-        self.meter.pack(fill=tk.X, expand=True, pady=(4, 2))
-        self.vad_lbl = ttk.Label(vad_frame, text="待機中")
-        self.vad_lbl.pack(anchor=tk.W)
-
-        ## 開始・停止・状態表示
-        btn_frame = ttk.Frame(main)
-        btn_frame.pack(fill=tk.X, pady=(0, 6))
-        btn_frame.columnconfigure(4, weight=1)
-        self.start_btn = tk.Button(
-            btn_frame, text="開始", bg="#2e7d32", fg="white",
-            font=(FONT, 10, "bold"), relief=tk.FLAT, width=7, pady=6,
-            command=self._on_start)
-        self.start_btn.grid(row=0, column=0, sticky="ns", padx=(0, 6))
-        self.stop_btn = tk.Button(
-            btn_frame, text="停止", bg="#c62828", fg="white",
-            font=(FONT, 10, "bold"), relief=tk.FLAT, width=7, pady=6,
-            state=tk.DISABLED, command=self._on_stop)
-        self.stop_btn.grid(row=0, column=1, sticky="ns", padx=(0, 6))
-        self.test_btn = tk.Button(
-            btn_frame, text="テスト発声", bg="#1565c0", fg="white",
-            font=(FONT, 10, "bold"), relief=tk.FLAT, width=10, pady=6,
-            state=tk.DISABLED, command=self._on_test)
-        self.test_btn.grid(row=0, column=2, sticky="ns", padx=(0, 6))
-        self.muted = False
-        self.mute_btn = tk.Button(
-            btn_frame, text="ミュート", bg="#555555", fg="white",
-            font=(FONT, 10, "bold"), relief=tk.FLAT, width=9, pady=6,
-            command=self._on_mute)
-        self.mute_btn.grid(row=0, column=3, sticky="ns", padx=(0, 8))
-        self.status_box = tk.Frame(btn_frame, bg="#2b2e36", height=36,
-                                   highlightthickness=1,
-                                   highlightbackground="#8a8f98")
-        self.status_box.grid(row=0, column=4, sticky="nsew")
-        self.status_box.pack_propagate(False)
-        self.status_lbl = tk.Label(self.status_box, text="● 未開始",
-                                   bg="#2b2e36", fg="#9e9e9e",
-                                   font=(FONT, 11, "bold"))
-        self.status_lbl.pack(expand=True)
-
+    def _build_extra_tab(self, extra):
         ## 辞書・連携タブの中身
         dict_frame = ttk.LabelFrame(extra, text="辞書設定（固有名詞・置き換え・読み方）", padding=10)
         dict_frame.pack(fill=tk.X, pady=(0, 10))
@@ -675,28 +703,6 @@ class VoiceChangerV2:
             text="※ VRChat 内のラジアルメニュー → Options → OSC → Enabled をオンにして使用してください。",
             foreground=MUTED, font=(FONT, 8),
         ).pack(anchor=tk.W, pady=(4, 0))
-
-        ## チャット読み上げ（BOTTOM固定でレイアウト縮小時の潰れを防ぐ）
-        chat_row = ttk.Frame(main)
-        chat_row.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
-        ttk.Label(chat_row, text="チャット読み上げ:").pack(side=tk.LEFT, padx=(0, 6))
-        self.chat_entry = tk.Entry(chat_row, bg=SURFACE, fg=INK,
-                                   insertbackground="white", font=(FONT, 9))
-        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6), ipady=3)
-        self.chat_entry.bind("<Return>", lambda _e: self._on_send_chat())
-        self.chat_send_btn = tk.Button(
-            chat_row, text="送信", bg="#1565c0", fg="white",
-            font=(FONT, 9, "bold"), relief=tk.FLAT, padx=14, pady=3,
-            command=self._on_send_chat)
-        self.chat_send_btn.pack(side=tk.LEFT)
-
-        ## ログ
-        log_frame = ttk.LabelFrame(main, text="リアルタイムログ", padding=5)
-        log_frame.pack(fill=tk.BOTH, expand=True)
-        self.log_box = scrolledtext.ScrolledText(
-            log_frame, bg=SURFACE, fg=DARK_TEXT, font=(MONO, 9),
-            insertbackground="white", height=11, wrap=tk.WORD)
-        self.log_box.pack(fill=tk.BOTH, expand=True)
 
     def _refresh_devices(self):
         # Steam Link接続後など、起動後に増えた機器を取り直す。
@@ -1378,8 +1384,7 @@ class VoiceChangerV2:
                         if self._vrc_osc_on:
                             try:
                                 send_vrc_chatbox(text)
-                                if self._vrc_typing_on:
-                                    send_vrc_typing(False)
+                                self._set_vrc_typing(False)
                             except Exception as e:
                                 self._log(f"[OSC送信エラー] {e}")
                         speak_text = self.reading_dict.apply(text)
@@ -1387,11 +1392,7 @@ class VoiceChangerV2:
                             self._log(f"[読み変換] 「{text}」→ 読み「{speak_text}」")
                         self._speak(speak_text, end_t, asr_ms)
                     else:
-                        if self._vrc_osc_on and self._vrc_typing_on:
-                            try:
-                                send_vrc_typing(False)
-                            except Exception:
-                                pass
+                        self._set_vrc_typing(False)
                 except Exception as e:
                     self._log(f"[認識エラー] {e}")
 
@@ -1418,11 +1419,7 @@ class VoiceChangerV2:
                     state["in_speech"] = True
                     self.is_speaking = True
                     state["frames"] = list(state["pre"])
-                    if self._vrc_osc_on and self._vrc_typing_on:
-                        try:
-                            send_vrc_typing(True)
-                        except Exception:
-                            pass
+                    self._set_vrc_typing(True)
                 state["frames"].append(mono)
                 state["silence"] = 0
                 if len(state["frames"]) >= max_frames:
@@ -1433,11 +1430,8 @@ class VoiceChangerV2:
                 if state["silence"] >= max_sil:
                     if len(state["frames"]) - state["silence"] >= min_frames:
                         self._push_utt(state)
-                    elif self._vrc_osc_on and self._vrc_typing_on:
-                        try:
-                            send_vrc_typing(False)
-                        except Exception:
-                            pass
+                    else:
+                        self._set_vrc_typing(False)
                     state["in_speech"] = False
                     self.is_speaking = False
                     state["frames"] = []
@@ -1516,45 +1510,45 @@ class VoiceChangerV2:
                 self._log(f"[合成エラー] {e}")
 
     ## 辞書・ミュート・テスト発声・チャット送信・停止
-    def _open_hotwords(self):
-        hw = ROOT / "config" / "hotwords.txt"
-        hw.parent.mkdir(parents=True, exist_ok=True)
-        if not hw.is_file():
-            example = ROOT / "config" / "hotwords.example.txt"
-            if example.is_file():
-                shutil.copyfile(example, hw)
+    def _set_vrc_typing(self, typing: bool):
+        if self._vrc_osc_on and self._vrc_typing_on:
+            try:
+                send_vrc_typing(typing)
+            except Exception:
+                pass
+
+    def _open_config_file(self, filename: str, title: str, template: str,
+                          log_tag: str, hint: str, example_file: str | None = None):
+        path = ROOT / "config" / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.is_file():
+            example = (ROOT / "config" / example_file) if example_file else None
+            if example is not None and example.is_file():
+                shutil.copyfile(example, path)
             else:
-                hw.write_text("# 1行に1語、固有名詞を登録\n", encoding="utf-8")
+                path.write_text(template, encoding="utf-8")
         try:
-            os.startfile(str(hw))
+            os.startfile(str(path))
         except Exception as e:
-            messagebox.showerror("単語登録", f"開けませんでした: {e}")
+            messagebox.showerror(title, f"開けませんでした: {e}")
             return
-        self._log("[単語登録] hotwords.txt を開きました。保存後、停止→開始で反映されます")
+        self._log(f"[{log_tag}] {filename} を開きました。{hint}")
+
+    def _open_hotwords(self):
+        self._open_config_file(
+            "hotwords.txt", "単語登録", "# 1行に1語、固有名詞を登録\n",
+            "単語登録", "保存後、停止→開始で反映されます",
+            example_file="hotwords.example.txt")
 
     def _open_replace_dict(self):
-        rp = ROOT / "config" / "replace.txt"
-        rp.parent.mkdir(parents=True, exist_ok=True)
-        if not rp.is_file():
-            rp.write_text(DEFAULT_REPLACE_TEMPLATE, encoding="utf-8")
-        try:
-            os.startfile(str(rp))
-        except Exception as e:
-            messagebox.showerror("置き換え辞書", f"開けませんでした: {e}")
-            return
-        self._log("[置き換え辞書] replace.txt を開きました。保存すると自動で反映されます")
+        self._open_config_file(
+            "replace.txt", "置き換え辞書", DEFAULT_REPLACE_TEMPLATE,
+            "置き換え辞書", "保存すると自動で反映されます")
 
     def _open_reading_dict(self):
-        rp = ROOT / "config" / "reading.txt"
-        rp.parent.mkdir(parents=True, exist_ok=True)
-        if not rp.is_file():
-            rp.write_text(DEFAULT_READING_TEMPLATE, encoding="utf-8")
-        try:
-            os.startfile(str(rp))
-        except Exception as e:
-            messagebox.showerror("読み辞書", f"開けませんでした: {e}")
-            return
-        self._log("[読み辞書] reading.txt を開きました。保存すると自動で反映されます")
+        self._open_config_file(
+            "reading.txt", "読み辞書", DEFAULT_READING_TEMPLATE,
+            "読み辞書", "保存すると自動で反映されます")
 
     def _on_mute(self):
         self.muted = not self.muted
@@ -1617,11 +1611,7 @@ class VoiceChangerV2:
         self.start_btn.config(state=tk.NORMAL)
         self.stop_btn.config(state=tk.DISABLED)
         self.test_btn.config(state=tk.DISABLED)
-        if self._vrc_osc_on and self._vrc_typing_on:
-            try:
-                send_vrc_typing(False)
-            except Exception:
-                pass
+        self._set_vrc_typing(False)
         self._status("停止中", WARN)
         self._save_settings()
 
