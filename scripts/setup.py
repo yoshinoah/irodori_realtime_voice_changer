@@ -96,9 +96,36 @@ def _prefetch_asr_model(py: Path) -> None:
     )
 
 
+DEFAULT_CUDA_INDEX = "https://download.pytorch.org/whl/cu126"
+
+
+def _choose_mode_interactive() -> str:
+    print("============================================================")
+    print(" Irodori Realtime Voice Changer セットアップ")
+    print("============================================================")
+    print(" 導入する構成を選んでください:")
+    print("   [1] フル構成        (NVIDIA GPU + CPU + VOICEVOX / Python 3.12 + Git必須)")
+    print("   [2] CPU軽量構成     (Irodori CPU + VOICEVOX / PyTorch・Git不要・VRAM 0)")
+    print("   [3] VOICEVOX専用    (超軽量・約30秒 / PyTorch・Git不要)")
+    print("")
+    try:
+        choice = input("番号を入力 [1-3] (そのままEnterで 1): ").strip()
+    except EOFError:
+        choice = "1"
+    if choice == "2":
+        return "cpu"
+    if choice == "3":
+        return "voicevox"
+    return "full"
+
+
 ## セットアップ本体
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--interactive", action="store_true",
+                    help="構成（フル / CPU軽量 / VOICEVOX専用）を対話メニューで選択する")
+    ap.add_argument("--full", action="store_true",
+                    help="フル構成（GPU + CPU + VOICEVOX）を明示指定する")
     ap.add_argument("--cpu-only", action="store_true",
                     help="CPU軽量構成（Irodori CPU + VOICEVOX / PyTorch・Git不要）")
     ap.add_argument("--voicevox-only", action="store_true",
@@ -108,15 +135,18 @@ def main() -> int:
                     help="ONNX 音声認識モデルの事前取得をスキップする")
     ap.add_argument("--build-cpu-tts", action="store_true",
                     help="CPUプログラムをソースからビルドする")
-    ap.add_argument("--torch-index-url",
-                    help="torch取得先（例: https://download.pytorch.org/whl/cu126）。"
-                         "未指定はPyPI既定")
+    ap.add_argument("--torch-index-url", default=DEFAULT_CUDA_INDEX,
+                    help="torch取得先（既定: CUDA 12.6 wheel。PyPI既定にする場合は空文字）")
     args = ap.parse_args()
 
     if args.voicevox_only:
         mode = "voicevox"
     elif args.cpu_only:
         mode = "cpu"
+    elif args.full:
+        mode = "full"
+    elif args.interactive and sys.stdin.isatty():
+        mode = _choose_mode_interactive()
     else:
         mode = "full"
 
