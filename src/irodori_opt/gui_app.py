@@ -444,7 +444,7 @@ class VoiceChangerV2:
         self.vv_combo.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.vv_combo.bind("<<ComboboxSelected>>", self._on_vv_speaker_combo)
         self.vv_refresh_btn = tk.Button(
-            dev_btn_row, text="取得", relief=tk.FLAT, padx=8, pady=3,
+            dev_btn_row, text="話者更新", relief=tk.FLAT, padx=8, pady=3,
             state=tk.DISABLED, command=self._refresh_vv_speakers)
         self.vv_refresh_btn.pack(side=tk.LEFT, padx=(4, 0))
         ttk.Label(
@@ -632,10 +632,16 @@ class VoiceChangerV2:
 
     def _refresh_devices(self):
         # Steam Link接続後など、起動後に増えた機器を取り直す。
+        if self.running or self.loading:
+            messagebox.showinfo(
+                "デバイス更新",
+                "動作中・読み込み中はオーディオ機器を更新できません。\n"
+                "一度「停止」を押してから更新してください。",
+            )
+            return
         selected = (self._device_key(self.inputs, self.in_combo),
                     self._device_key(self.outputs, self.out_combo))
-        if not self.running and not self.loading:
-            reinit_audio_devices()
+        reinit_audio_devices()
         self.inputs, self.outputs = self._devices()
         for combo, items, saved in ((self.in_combo, self.inputs, selected[0]),
                                     (self.out_combo, self.outputs, selected[1])):
