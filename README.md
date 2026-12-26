@@ -139,7 +139,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 |---|---|---|
 | **GPU 構成**（認識 ONNX CPU ＋ 合成 GPU INT8） | **約 1.4 GB** | **約 600〜750 ms** |
 | **全 CPU 構成**（認識 ONNX CPU ＋ 合成 CPU） | **0 MB** | **約 600〜800 ms**（4スレッド時は ~900 ms 前後） |
-| **VOICEVOX 連携**（認識 ONNX CPU ＋ VOICEVOX） | **0 MB**（VOICEVOX CPU時） | **約 1,000〜1,500 ms**（話者・VOICEVOX側の環境により変動） |
+| **VOICEVOX 連携**（認識 ONNX CPU ＋ VOICEVOX） | **0 MB**（VOICEVOX CPU時） | **約 800〜1,000 ms**（話者・VOICEVOX側の環境により変動） |
 | **チャット読み上げ**（手打ち送信 → 初音） | 構成に準拠 | **約 150〜300 ms** 程度（無音判定・音声認識なし） |
 
 ※ 測定環境: Windows 11 / Intel Core i7-13700K / NVIDIA RTX 4070 Ti。上記は既定の無音判定（220 ms・画面スライダーで調整可能）を含めた値で、音声認識処理単体は約 60〜90 ms（認識確定まで約 0.3 秒）です。文の長さや PC の性能によって前後します。
