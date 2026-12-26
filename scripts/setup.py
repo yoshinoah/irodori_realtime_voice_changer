@@ -212,7 +212,9 @@ def main() -> int:
         run([str(py), "-m", "pip", "install",
              "argbind>=0.3.7", "einops", "pyloudnorm", "julius", "ffmpy",
              "pystoi", "flatten-dict", "markdown2", "randomname",
-             "importlib-resources"], "音声コーデックの依存パッケージの導入")
+             "importlib-resources", "tensorboard", "scipy", "matplotlib",
+             "librosa", "ipython", "rich", "torch-stoi", "tqdm"],
+            "音声コーデックの依存パッケージの導入")
         ## silentcipher（torch>=2.4対応版をGitから強制再導入）
         run([str(py), "-m", "pip", "install", "--no-deps", "--force-reinstall",
              "silentcipher @ git+https://github.com/SesameAILabs/silentcipher.git"

@@ -85,7 +85,7 @@ def main() -> int:
 
     pkgs = ["sherpa_onnx", "huggingface_hub", "numpy", "sounddevice", "soundfile", "soxr"]
     if mode == "full":
-        pkgs = ["torch", "transformers", "tokenizers"] + pkgs
+        pkgs = ["torch", "transformers", "tokenizers", "dacvae"] + pkgs
     versions = {}
     for p in pkgs:
         v = version_of(p)
