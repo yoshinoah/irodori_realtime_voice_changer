@@ -53,7 +53,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 2. 初回のみ **`SETUP.bat`** をダブルクリックし、画面の案内に従って構成を 1 つ選ぶ（番号入力＋Enter）：
    - **`[1] フル構成`**（NVIDIA GPU ＋ CPU ＋ VOICEVOX）
    - **`[2] CPU軽量構成`**（Irodori CPU ＋ VOICEVOX / **PyTorch・Git 不要・VRAM 0**）
-   - **`[3] VOICEVOX専用`**（超軽量・約 30 秒 / **PyTorch・Git 不要**。※ `SETUP_VOICEVOX_ONLY.bat` から直接実行も可能）
+   - **`[3] VOICEVOX専用`**（超軽量・約 30 秒 / **PyTorch・Git 不要**）
 
 ※ セットアップ中に必要なモデル（ONNX 音声認識モデル等）もまとめて取得し、最後に自動で導入チェックを行います（ネットワーク接続が必要です）。
 

@@ -5,7 +5,7 @@ description = "Irodori Realtime Voice Changer (CPU Offload) for streaming / VRCh
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-# 実環境の導入は scripts/setup.py（SETUP.bat / SETUP_VOICEVOX_ONLY.bat）が正。
+# 実環境の導入は scripts/setup.py（SETUP.bat）が正。
 # コア依存（GUI + sherpa-onnx 音声認識）は PyTorch・NeMo 不要。
 dependencies = [
     "huggingface-hub>=0.34.0",
