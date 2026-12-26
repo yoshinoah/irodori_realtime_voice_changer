@@ -6,11 +6,10 @@
     py -3.12 scripts\\setup.py --build-cpu-tts   # CPUプログラムをソースからビルド
 
 構成:
-    .venv-gui  GUI + 音声認識 + 音声合成（単一venv）
+    .venv-gui  GUI + 音声認識（sherpa-onnx）+ 音声合成（単一venv）
 
-NeMo 2.7.3 + transformers 5.27.1 を単一環境に入れます。
-NeMo が transformers 4.57 系を要求するため、先に NeMo 一式、
-次に transformers を上書きする 2 段階で導入します。
+音声認識は sherpa-onnx（C++ / INT8 ONNX）を使うため NeMo 不要です。
+--voicevox-only の場合は PyTorch も導入せず約30秒で完了します。
 """
 from __future__ import annotations
 
@@ -71,44 +70,65 @@ def main() -> int:
                          "未指定はPyPI既定")
     args = ap.parse_args()
 
-    ## Pythonは3.12のみ（上流Irodori-TTSが3.12以上を要求するため）
-    if not (3, 12) <= sys.version_info[:2] < (3, 13):
+    ## VOICEVOX専用は Python 3.10〜3.13 対応。フル構成は上流 Irodori-TTS の要求により 3.12 固定。
+    if args.voicevox_only:
+        if sys.version_info[:2] < (3, 10):
+            raise SystemExit(
+                "\n[エラー] Pythonの版が合いません。\n"
+                f"理由: 現在のPythonは{sys.version.split()[0]}ですが、"
+                "VOICEVOX専用構成にはPython 3.10以上が必要です。\n"
+                "対処: Python 3.12等を入れてから、もう一度実行してください。")
+    elif not (3, 12) <= sys.version_info[:2] < (3, 13):
         raise SystemExit(
             "\n[エラー] Pythonの版が合いません。\n"
             f"理由: 現在のPythonは{sys.version.split()[0]}ですが、"
-            "このツールはPython 3.12が必要です"
+            "フル構成（Irodori-TTS）はPython 3.12が必要です"
             "（上流Irodori-TTSの要求）。\n"
             "対処: Python 3.12を入れてから、SETUP.batをもう一度"
             "実行してください。")
 
-    ## torchは最初に1回だけ入れる（通常版→CUDA版の入れ直しをしない）
     py = venv_python(".venv-gui")
     if not py.exists():
         run([sys.executable, "-m", "venv", str(ROOT / ".venv-gui")],
             "環境（.venv-gui）の作成")
     run([str(py), "-m", "pip", "install", "--upgrade", "pip"],
         "pipの更新")
+
+    ## 共通の軽量依存（GUI + sherpa-onnx 音声認識）— PyTorch・NeMo 不要
+    core_pkgs = [
+        "huggingface-hub>=0.34.0",
+        "numpy>=1.26.0",
+        "sounddevice>=0.5.0",
+        "soundfile>=0.13.0",
+        "soxr>=0.5.0",
+        "Pillow>=10.0.0",
+        "sherpa-onnx>=1.10.0",
+    ]
+
+    if args.voicevox_only:
+        run([str(py), "-m", "pip", "install", *core_pkgs],
+            "GUI・音声認識（sherpa-onnx）の導入")
+        print("\nVOICEVOX専用（軽量構成・PyTorch不要）のセットアップが完了しました。")
+        print("VOICEVOX を起動した状態で START.bat をダブルクリックし、")
+        print("オーディオタブの「音声合成」で「VOICEVOX (起動中)」を選んでください。")
+        return 0
+
+    ## フル構成: torchは最初に1回だけ入れる（通常版→CUDA版の入れ直しをしない）
     torch_cmd = [str(py), "-m", "pip", "install"]
     if args.torch_index_url:
         torch_cmd += ["--index-url", args.torch_index_url]
     run(torch_cmd + ["torch<2.15", "torchaudio<2.15"], "torchの導入")
 
-    ## 1段階目: NeMo一式（transformersは4.57系が入る）
-    gui_pkgs = ["huggingface-hub>=0.34.0",
-                "numpy>=1.26.0", "safetensors>=0.7.0", "sounddevice>=0.5.0",
-                "soundfile>=0.13.0", "soxr>=0.5.0",
-                "Pillow>=10.0.0", "nemo_toolkit[asr]==2.7.3",
-                "sentencepiece"]
-    if not args.voicevox_only:
-        gui_pkgs += ["torchao>=0.16.0", "peft"]
-    run([str(py), "-m", "pip", "install", *gui_pkgs],
-        "音声認識（NeMo）等の導入")
-
-    if args.voicevox_only:
-        print("\nVOICEVOX専用（軽量構成）のセットアップが完了しました。")
-        print("VOICEVOX を起動した状態で START.bat をダブルクリックし、")
-        print("オーディオタブの「音声合成」で「VOICEVOX (起動中)」を選んでください。")
-        return 0
+    ## GUI + 音声認識（sherpa-onnx）+ Irodori-TTS 依存を一括導入
+    full_pkgs = core_pkgs + [
+        "safetensors>=0.7.0",
+        "torchao>=0.16.0",
+        "peft",
+        "sentencepiece",
+        "transformers==5.27.1",
+    ]
+    run([str(py), "-m", "pip", "install", *full_pkgs],
+        "音声認識（sherpa-onnx）・音声合成依存の導入")
 
     ## dacvae / descript-audiotools（protobuf競合回避のため --no-deps で本体のみ導入）
     run([str(py), "-m", "pip", "install", "--no-deps",
@@ -125,9 +145,6 @@ def main() -> int:
          "silentcipher @ git+https://github.com/SesameAILabs/silentcipher.git"
          "@d46d7d0893a583d8968ab3a6626e2289faec9152"],
         "透かし（silentcipher）の導入")
-    ## 2段階目: transformersを動作確認済みの版へ上書き
-    run([str(venv_python(".venv-gui")), "-m", "pip", "install",
-         "transformers==5.27.1"], "transformersの導入")
 
 
     ## Irodori-TTS本体の取得

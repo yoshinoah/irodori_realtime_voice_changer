@@ -1,29 +1,31 @@
 [project]
 name = "irodori-realtime-vc"
-version = "0.1.0"
-description = "Irodori Realtime Voice Changer (CPU Offload) for streaming / VRChat. DeNA Parakeet-ja dialogue ASR + Irodori-TTS, CPU/GPU switchable."
+version = "0.2.0"
+description = "Irodori Realtime Voice Changer (CPU Offload) for streaming / VRChat. DeNA Parakeet-ja dialogue ASR (sherpa-onnx) + Irodori-TTS / VOICEVOX."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.12,<3.13"
-# 実環境の導入は scripts/setup.py（SETUP.bat）が正。
-# ここでは setup.py で動作確認済みの版制約と整合させている。
+requires-python = ">=3.10"
+# 実環境の導入は scripts/setup.py（SETUP.bat / SETUP_VOICEVOX_ONLY.bat）が正。
+# コア依存（GUI + sherpa-onnx 音声認識）は PyTorch・NeMo 不要。
 dependencies = [
     "huggingface-hub>=0.34.0",
     "numpy>=1.26.0",
     "Pillow>=10.0.0",
-    "safetensors>=0.7.0",
+    "sherpa-onnx>=1.10.0",
     "sounddevice>=0.5.0",
     "soundfile>=0.13.0",
     "soxr>=0.5.0",
+]
+
+[project.optional-dependencies]
+irodori-gpu = [
+    "peft",
+    "safetensors>=0.7.0",
+    "sentencepiece",
     "torch<2.15",
     "torchaudio<2.15",
     "torchao>=0.16.0",
     "transformers==5.27.1",
-]
-
-[project.optional-dependencies]
-asr = [
-    "nemo_toolkit[asr]==2.7.3",
 ]
 
 [build-system]

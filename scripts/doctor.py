@@ -34,11 +34,15 @@ def main() -> int:
     problems: list[str] = []
 
     print(f"Python: {sys.version.split()[0]} ({sys.executable})")
-    if not (3, 12) <= sys.version_info[:2] < (3, 13):
-        problems.append("Pythonは3.12が必要です")
+    if args.voicevox_only:
+        if sys.version_info[:2] < (3, 10):
+            problems.append("VOICEVOX専用環境はPython 3.10以上が必要です")
+    elif not (3, 12) <= sys.version_info[:2] < (3, 13):
+        problems.append("フル構成（Irodori-TTS）はPython 3.12が必要です")
 
-    pkgs = ["torch", "transformers", "huggingface_hub", "tokenizers",
-            "numpy", "sounddevice", "soundfile", "soxr", "nemo"]
+    pkgs = ["sherpa_onnx", "huggingface_hub", "numpy", "sounddevice", "soundfile", "soxr"]
+    if not args.voicevox_only:
+        pkgs = ["torch", "transformers", "tokenizers"] + pkgs
     versions = {}
     for p in pkgs:
         v = version_of(p)
