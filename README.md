@@ -17,9 +17,18 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 ## 画面イメージ
 
-| メイン | オーディオ | 辞書・連携 |
-|---|---|---|
-| ![メイン画面](docs/images/main.png) | ![オーディオ画面](docs/images/audio.png) | ![辞書・連携画面](docs/images/dict_osc.png) |
+<table>
+  <tr>
+    <th width="33%">メイン</th>
+    <th width="33%">オーディオ</th>
+    <th width="33%">辞書・連携</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/main.png" width="260" alt="メイン画面"></td>
+    <td align="center"><img src="docs/images/audio.png" width="260" alt="オーディオ画面"></td>
+    <td align="center"><img src="docs/images/dict_osc.png" width="260" alt="辞書・連携画面"></td>
+  </tr>
+</table>
 
 ## できること
 
