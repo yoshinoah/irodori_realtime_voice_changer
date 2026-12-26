@@ -106,7 +106,7 @@ def _choose_mode_interactive() -> str:
     print(" 導入する構成を選んでください:")
     print("   [1] フル構成        (NVIDIA GPU + CPU + VOICEVOX / Python 3.12 + Git必須)")
     print("   [2] CPU軽量構成     (Irodori CPU + VOICEVOX / PyTorch・Git不要・VRAM 0)")
-    print("   [3] VOICEVOX専用    (超軽量・約30秒 / PyTorch・Git不要)")
+    print("   [3] VOICEVOX専用    (超軽量 / PyTorch・Git不要)")
     print("")
     try:
         choice = input("番号を入力 [1-3] (そのままEnterで 1): ").strip()
