@@ -131,7 +131,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 | **`話し始めに「入力中（...）」も表示`** | マイクで話し始めた瞬間に VRChat 頭上へ `...` を表示（`/chatbox/typing`）。送信・停止時に自動消去 |
 
 ※ 各辞書ファイル（`replace.txt` / `reading.txt`）では、**先頭に `#` が付いている行はメモ扱いで無効**になります。有効にしたい行は先頭の `#` を外して書いてください。
-※ VRChat 連携を使う場合は、VRChat 側のラジアルメニュー → **Options → OSC → Enabled** をオンにしてください。
+※ VRChat 連携を使う場合は、VRChat 側のラジアルメニュー（デスクトップ版は `R` キー）→ **Options → OSC → Enabled** をオンにしてください。
 
 ## 動作目安（実測）
 

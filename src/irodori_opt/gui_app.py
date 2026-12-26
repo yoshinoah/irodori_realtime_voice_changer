@@ -620,7 +620,7 @@ class VoiceChangerV2:
         ).pack(anchor=tk.W, padx=(18, 0), pady=(3, 0))
         ttk.Label(
             vrc_frame,
-            text="※ VRChat 内のラジアルメニュー → Options → OSC → Enabled をオンにして使用してください。",
+            text="※ VRChat 内のラジアルメニュー（デスクトップ版は R キー）→ Options → OSC → Enabled をオンにして使用してください。",
             foreground=MUTED, font=(FONT, 8),
         ).pack(anchor=tk.W, pady=(4, 0))
 
