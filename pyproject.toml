@@ -5,6 +5,8 @@ description = "Irodori Realtime Voice Changer (CPU Offload) for streaming / VRCh
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
+# 実環境の導入は scripts/setup.py（SETUP.bat）が正。
+# ここでは setup.py で動作確認済みの版制約と整合させている。
 dependencies = [
     "huggingface-hub>=0.34.0",
     "numpy>=1.26.0",
@@ -13,13 +15,15 @@ dependencies = [
     "sounddevice>=0.5.0",
     "soundfile>=0.13.0",
     "soxr>=0.5.0",
+    "torch<2.15",
+    "torchaudio<2.15",
     "torchao>=0.16.0",
-    "transformers>=5.12.1,<6",
+    "transformers==5.27.1",
 ]
 
 [project.optional-dependencies]
 asr = [
-    "nemo_toolkit[asr]>=2.0.0",
+    "nemo_toolkit[asr]==2.7.3",
 ]
 
 [build-system]

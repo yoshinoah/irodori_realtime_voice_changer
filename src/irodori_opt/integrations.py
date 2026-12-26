@@ -20,6 +20,17 @@ import numpy as np
 
 
 ## 1. VRChat OSC Chatbox
+_OSC_SOCK: socket.socket | None = None
+
+
+def _get_osc_socket() -> socket.socket:
+    """送信専用のUDPソケットを再利用する（音声コールバックでの毎回生成を避ける）。"""
+    global _OSC_SOCK
+    if _OSC_SOCK is None or _OSC_SOCK.fileno() == -1:
+        _OSC_SOCK = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    return _OSC_SOCK
+
+
 def _osc_str(s: str) -> bytes:
     raw = s.encode("utf-8") + b"\x00"
     pad = (4 - (len(raw) % 4)) % 4
@@ -53,8 +64,7 @@ def send_vrc_chatbox(
     pkt = build_vrc_chatbox_packet(
         cleaned, send_immediately=send_immediately, play_sfx=play_sfx
     )
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(pkt, (host, port))
+    _get_osc_socket().sendto(pkt, (host, port))
     return True
 
 
@@ -71,8 +81,7 @@ def send_vrc_typing(
 ) -> None:
     """VRChat の頭上「入力中（...）」表示を切り替える。"""
     pkt = build_vrc_typing_packet(typing)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(pkt, (host, port))
+    _get_osc_socket().sendto(pkt, (host, port))
 
 
 ## 2. 置き換え辞書・読み（フリガナ）辞書
