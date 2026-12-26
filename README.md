@@ -148,9 +148,9 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 ゲームや PCVR と同時に動かせるよう、音声認識・音声合成のそれぞれで推論最適化と省 VRAM 化を行っています。
 
-### 音声認識（`sherpa-onnx` INT8 / VRAM 0 MB・脱 NeMo）
+### 音声認識（`sherpa-onnx` INT8 / VRAM 0 MB）
 
-- **C++ 製ランタイム（`sherpa-onnx`）＋ INT8 ONNX モデル**: DeNA Parakeet-ja dialogue を NeMo / PyTorch なしで実行できるよう ONNX 化・INT8 量子化（約 660 MB）し、モデル読込を約 1.5 秒、推論を **約 60〜90 ms** まで高速化
+- **C++ 製ランタイム（`sherpa-onnx`）＋ INT8 ONNX モデル**: DeNA Parakeet-ja dialogue を PyTorch なしで実行できるよう ONNX 化・INT8 量子化（約 660 MB）し、モデル読込を約 1.5 秒、推論を **約 60〜90 ms** まで高速化
 - **VRAM 0 MB での常駐による大幅な省 VRAM 化**: 音声認識が GPU を一切消費しないため、GPU 音声合成を使う構成でも合計 VRAM を **約 2.6 GB → 約 1.4 GB** まで削減
 - **CPU軽量・VOICEVOX専用構成の脱 PyTorch**: 音声認識に PyTorch が不要になったことで、`SETUP.bat` の CPU軽量構成（Irodori CPU ＋ VOICEVOX）および VOICEVOX専用構成は PyTorch・Git なしで導入可能
 
