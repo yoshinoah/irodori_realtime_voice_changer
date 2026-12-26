@@ -30,6 +30,11 @@
   （NVIDIA nvidia/parakeet-tdt_ctc-0.6b-ja の追加学習版）。
   利用・再配布時は出典表記が必要です。
   https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue
+- ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8: CC BY 4.0
+  （上記 DeNA モデルの sherpa-onnx 向け ONNX/INT8 変換版）。
+  https://huggingface.co/ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8
+- k2-fsa/sherpa-onnx: Apache License 2.0。
+  https://github.com/k2-fsa/sherpa-onnx
 
 ## CPUランタイム
 
