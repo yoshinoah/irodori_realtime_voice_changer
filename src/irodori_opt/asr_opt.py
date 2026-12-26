@@ -1,21 +1,26 @@
 ## 音声認識
-"""DeNA Parakeet-ja dialogueを使う。CPU/GPU切り替え可。
+"""DeNA Parakeet-ja dialogue（INT8 ONNX / sherpa-onnx）を使う。CPU専用・VRAM 0。
 
-- bf16: GPU、VRAM約1.2GB
-- int8: GPU、VRAM約0.8GB
-- cpu: VRAM不使用。スレッド数は呼び出し側で設定する。
+- PyTorch・NeMo に依存せず、sherpa-onnx の C++ コアのみで高速推論する。
+- スレッド数（4 / 6 / 8）は呼び出し側で指定する。
 """
 
 from __future__ import annotations
 
-import gc
-import logging
+import os
 from pathlib import Path
 
 import numpy as np
 import soxr
-import torch
-from huggingface_hub import hf_hub_download
+from huggingface_hub import snapshot_download
+
+DEFAULT_ASR_REPO = "ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8"
+ASR_MODEL_FILES = [
+    "encoder.int8.onnx",
+    "decoder.int8.onnx",
+    "joiner.int8.onnx",
+    "tokens.txt",
+]
 
 
 ## 入力音声の整形
@@ -38,140 +43,51 @@ def _ensure_16k(audio: np.ndarray, sample_rate: int, normalize: bool = False) ->
     return arr
 
 
-## GPU実行時の型変換
-def _wrap_encoder_bf16(asr_model) -> None:
-    orig_fwd = asr_model.encoder.forward
-
-    def _bf16_fwd(*args, **kwargs):
-        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-            res = orig_fwd(*args, **kwargs)
-        if isinstance(res, tuple):
-            return (res[0].float(),) + res[1:]
-        return res.float()
-
-    asr_model.encoder.forward = _bf16_fwd
-
-
-## ホットワード
-def _load_hotwords(hotwords_file: str | Path | None) -> list[str]:
-    if not hotwords_file:
-        return []
-    p = Path(hotwords_file)
-    if not p.is_file():
-        return []
-    words: list[str] = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        w = line.strip()
-        if w and not w.startswith("#"):
-            words.append(w)
-    return words
-
-
-def _configure_decoding(
-    model,
-    hotwords: list[str] | None = None,
-    hotwords_score: float = 1.5,
-    hotwords_alpha: float = 1.0,
-) -> int:
-    """CUDA Graphデコーダーを止め、必要ならホットワードを設定する。"""
-    applied = 0
-    try:
-        from omegaconf import OmegaConf, open_dict
-
-        with open_dict(model.cfg.decoding):
-            model.cfg.decoding.greedy.use_cuda_graph_decoder = False
-            if hotwords:
-                from nemo.collections.asr.parts.context_biasing.boosting_graph_batched import (
-                    BoostingTreeModelConfig,
-                )
-
-                model.cfg.decoding.greedy.boosting_tree = OmegaConf.structured(
-                    BoostingTreeModelConfig(
-                        key_phrases_list=list(hotwords),
-                        context_score=float(hotwords_score),
-                        depth_scaling=2.0,
-                        source_lang="ja",
-                        use_triton=False,  # WindowsではTritonを使わない
-                    )
-                )
-                model.cfg.decoding.greedy.boosting_tree_alpha = float(hotwords_alpha)
-                applied = len(hotwords)
-        model.change_decoding_strategy(model.cfg.decoding)
-    except Exception as exc:
-        logging.getLogger(__name__).warning("Failed to configure decoding / boosting_tree: %s", exc)
-        applied = 0
-    return applied
-
-
-## モデル読み込み
-def _load_nemo_asr(
-    repo_id: str,
-    filename: str,
-    mode: str,
-    hotwords_file: str | Path | None = None,
-    hotwords_score: float = 1.5,
-    hotwords_alpha: float = 1.0,
-):
-    """モードとホットワードを指定してモデルを読む。"""
-    if mode not in ("fp32", "bf16", "int8", "cpu"):
-        raise ValueError(f"Unsupported mode: {mode}")
-    device = "cpu" if mode == "cpu" else "cuda"
-    logging.getLogger("nemo_logger").setLevel(logging.ERROR)
-    import nemo.collections.asr as nemo_asr
-
-    nemo_path = hf_hub_download(repo_id, filename)
-    model = nemo_asr.models.ASRModel.restore_from(nemo_path, map_location=device)
-    model.eval()
-    phrases = _load_hotwords(hotwords_file)
-    num_hw = _configure_decoding(model, phrases, hotwords_score=hotwords_score, hotwords_alpha=hotwords_alpha)
-
-    if device == "cuda":
-        if mode == "bf16":
-            model.encoder.to(torch.bfloat16)
-            _wrap_encoder_bf16(model)
-        elif mode == "int8":
-            from torchao.quantization import Int8WeightOnlyConfig, quantize_
-
-            model.encoder.to(torch.bfloat16)
-            quantize_(model.encoder, Int8WeightOnlyConfig())
-            _wrap_encoder_bf16(model)
-        gc.collect()
-        torch.cuda.empty_cache()
-    return model, device, num_hw
+def resolve_asr_model_dir(
+    repo_id: str = DEFAULT_ASR_REPO,
+    model_dir: str | Path | None = None,
+) -> Path:
+    """ONNX モデル格納ディレクトリを返す（未取得なら Hugging Face から取得）。"""
+    env_dir = os.environ.get("IRODORI_VC_ASR_MODEL_DIR", "").strip()
+    local = Path(model_dir) if model_dir else (Path(env_dir) if env_dir else None)
+    if local and local.is_dir():
+        return local
+    return Path(snapshot_download(repo_id=repo_id, allow_patterns=ASR_MODEL_FILES))
 
 
 ## 認識本体
 class OptimizedParakeetASR:
-    """fp32 / bf16 / int8 / cpu対応。ホットワードは任意。"""
+    """sherpa-onnx（CPU・INT8）版 Parakeet-ja dialogue 音声認識。"""
 
     def __init__(
         self,
-        mode: str = "bf16",
+        num_threads: int = 6,
         *,
-        hotwords_file: str | Path | None = None,
-        hotwords_score: float = 1.5,
-        hotwords_alpha: float = 1.0,
+        repo_id: str = DEFAULT_ASR_REPO,
+        model_dir: str | Path | None = None,
     ) -> None:
-        self.mode = mode
-        self.model, self.device, self.num_hotwords = _load_nemo_asr(
-            "dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue",
-            "parakeet-tdt_ctc-0.6b-ja-dialogue.nemo",
-            mode,
-            hotwords_file=hotwords_file,
-            hotwords_score=hotwords_score,
-            hotwords_alpha=hotwords_alpha,
+        import sherpa_onnx
+
+        self.num_threads = max(1, int(num_threads))
+        self.model_dir = resolve_asr_model_dir(repo_id=repo_id, model_dir=model_dir)
+        self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(self.model_dir / "encoder.int8.onnx"),
+            decoder=str(self.model_dir / "decoder.int8.onnx"),
+            joiner=str(self.model_dir / "joiner.int8.onnx"),
+            tokens=str(self.model_dir / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=self.num_threads,
+            provider="cpu",
         )
-        with torch.inference_mode():
-            self.model.transcribe([np.zeros(16000, dtype=np.float32)], verbose=False)
+        # 初回推論のオーバーヘッドを吸収するため無音でウォームアップ
+        self.transcribe_ja(np.zeros(16000, dtype=np.float32), normalize=False)
 
     ## 認識実行
     def transcribe_ja(self, audio: np.ndarray, sample_rate: int = 16000, normalize: bool = True) -> str:
         audio_16k = _ensure_16k(audio, sample_rate, normalize=normalize)
-        with torch.inference_mode():
-            out = self.model.transcribe([audio_16k], verbose=False)
-        if not out:
+        if len(audio_16k) == 0:
             return ""
-        item = out[0]
-        return (item.text if hasattr(item, "text") else str(item)).strip()
-
-
+        stream = self.recognizer.create_stream()
+        stream.accept_waveform(16000, audio_16k)
+        self.recognizer.decode_stream(stream)
+        return str(stream.result.text).strip()

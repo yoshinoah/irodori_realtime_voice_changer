@@ -12,6 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from irodori_opt.asr_opt import _ensure_16k
 from irodori_opt.audio_pipeline import (
     AudioPlaybackBuffer,
     VadSegmenter,
@@ -110,6 +111,22 @@ class TestSpeakerStore(unittest.TestCase):
 
             store.delete("bob")
             self.assertEqual(store.list_names(), ["carol"])
+
+
+class TestAsrPreprocess(unittest.TestCase):
+    def test_ensure_16k_stereo_resample_and_normalize_padding(self):
+        # 48kHz stereo 0.5s sine wave -> 16kHz mono (8000 samples) + 2*2400 pad = 12800
+        t = np.arange(24000, dtype=np.float32) / 48000.0
+        mono = (0.05 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+        stereo = np.stack([mono, mono], axis=1)
+        out = _ensure_16k(stereo, 48000, normalize=True)
+        self.assertEqual(out.ndim, 1)
+        self.assertEqual(out.dtype, np.float32)
+        self.assertAlmostEqual(len(out), 8000 + 4800, delta=16)
+        self.assertGreater(float(np.max(np.abs(out))), 0.2)
+        np.testing.assert_allclose(out[:2400], 0.0)
+        np.testing.assert_allclose(out[-2400:], 0.0)
+        self.assertEqual(len(_ensure_16k(np.zeros(0, dtype=np.float32), 16000, normalize=True)), 0)
 
 
 class TestIntegrations(unittest.TestCase):

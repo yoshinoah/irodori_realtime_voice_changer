@@ -61,7 +61,6 @@ ASR_OPTIONS = [
     ("CPU 4スレッド", ("cpu", 4)),
     ("CPU 6スレッド", ("cpu", 6)),
     ("CPU 8スレッド", ("cpu", 8)),
-    ("GPU", ("gpu", 0)),
 ]
 TTS_OPTIONS = [
     ("CPU 4スレッド", ("cpu", 4)),
@@ -75,7 +74,7 @@ PRESETS = {
     "light4":    {"label": "軽量 4", "note": "省CPU",             "asr": ("cpu", 4), "tts": ("cpu", 4)},
     "standard6": {"label": "標準 6", "note": "おすすめ",           "asr": ("cpu", 6), "tts": ("cpu", 6)},
     "fast8":     {"label": "高速 8", "note": "CPUに余裕があるとき", "asr": ("cpu", 8), "tts": ("cpu", 8)},
-    "gpu":       {"label": "GPU",    "note": "最速・VRAM約2.6GB", "asr": ("gpu", 0), "tts": ("gpu", 0)},
+    "gpu":       {"label": "GPU",    "note": "最速・VRAM約1.4GB", "asr": ("cpu", 6), "tts": ("gpu", 0)},
 }
 
 STYLE_PRESETS = [
@@ -562,12 +561,12 @@ class VoiceChangerV2:
         ).pack(anchor=tk.W, pady=(4, 0))
 
         ttk.Label(settings,
-                  text="DeNA Irodori-TTS / DeNA Parakeet / irodori-cpu 使用（MIT / CC BY 4.0 / Apache-2.0）作者: のん (@nozomi_nonbiri)",
+                  text="Irodori-TTS / Parakeet / sherpa-onnx / irodori-cpu（MIT / CC BY 4.0 / Apache-2.0）作者: のん (@nozomi_nonbiri)",
                   foreground=MUTED, font=(FONT, 8)).pack(side=tk.BOTTOM, anchor=tk.W, pady=(10, 0))
 
     def _build_extra_tab(self, extra):
         ## 辞書・連携タブの中身
-        dict_frame = ttk.LabelFrame(extra, text="辞書設定（固有名詞・置き換え・読み方）", padding=10)
+        dict_frame = ttk.LabelFrame(extra, text="辞書設定（置き換え・読み方）", padding=10)
         dict_frame.pack(fill=tk.X, pady=(0, 10))
         ttk.Label(
             dict_frame,
@@ -587,11 +586,6 @@ class VoiceChangerV2:
             ttk.Label(info, text=desc, foreground=MUTED, font=(FONT, 8),
                       wraplength=460, justify=tk.LEFT).pack(anchor=tk.W)
 
-        _dict_row(
-            "固有名詞（hotwords.txt）",
-            "音声認識の段階で出やすくする単語を1行1語で登録（保存後、停止→開始で反映）",
-            "固有名詞を開く", "#6a4c93", self._open_hotwords,
-        )
         _dict_row(
             "置き換え辞書（replace.txt）",
             "固定の誤変換を修正（例: 金巻紙=黄巻紙）。ログ・VRCチャット・音声すべてに即反映",
@@ -626,7 +620,7 @@ class VoiceChangerV2:
         ).pack(anchor=tk.W, padx=(18, 0), pady=(3, 0))
         ttk.Label(
             vrc_frame,
-            text="※ VRChat 内のラジアルメニュー → Options → OSC → Enabled をオンにして使用してください。",
+            text="※ VRChat 内のラジアルメニュー（デスクトップ版は R キー）→ Options → OSC → Enabled をオンにして使用してください。",
             foreground=MUTED, font=(FONT, 8),
         ).pack(anchor=tk.W, pady=(4, 0))
 
@@ -1056,37 +1050,30 @@ class VoiceChangerV2:
 
     def _load_and_run(self, preset, in_dev, out_dev):
         try:
-            import torch
             from irodori_opt.asr_opt import OptimizedParakeetASR
 
             ## GPU選択なのにCUDAが無い場合は読み込まずに止める
-            if "gpu" in (preset["asr"][0], preset["tts"][0]) \
-                    and not torch.cuda.is_available():
-                self._log("[エラー] このPCではGPU（CUDA）が使えません。"
-                          "プリセット、音声認識、音声合成をCPUに変えてから"
-                          "開始してください。")
-                self._status("エラー", ERR)
-                self.loading = False
-                self.ui_queue.put(("enable_start", None))
-                return
+            if preset["tts"][0] == "gpu":
+                try:
+                    import torch
+                    cuda_ok = bool(torch.cuda.is_available())
+                except Exception:
+                    cuda_ok = False
+                if not cuda_ok:
+                    self._log("[エラー] このPCではGPU（CUDA）が使えません。"
+                              "プリセット・音声合成をCPUまたはVOICEVOXに変えてから"
+                              "開始してください。")
+                    self._status("エラー", ERR)
+                    self.loading = False
+                    self.ui_queue.put(("enable_start", None))
+                    return
 
-            asr_mode, asr_threads = preset["asr"]
+            _asr_mode, asr_threads = preset["asr"]
             if self.asr_key != preset["asr"] or self.asr is None:
                 self.asr = None
                 gc.collect()
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                hw = ROOT / "config" / "hotwords.txt"
-                hw_file = str(hw) if hw.is_file() else None
-                if asr_mode == "cpu":
-                    torch.set_num_threads(asr_threads)
-                    self._log(f"[音声認識] CPU {asr_threads}スレッド 読み込み中")
-                    self.asr = OptimizedParakeetASR(mode="cpu", hotwords_file=hw_file)
-                else:
-                    self._log("[音声認識] GPU 読み込み中")
-                    self.asr = OptimizedParakeetASR(mode="bf16", hotwords_file=hw_file)
-                if hw_file:
-                    self._log(f"[音声認識] hotwords {self.asr.num_hotwords}語 読み込み")
+                self._log(f"[音声認識] CPU {asr_threads}スレッド (ONNX INT8) 読み込み中")
+                self.asr = OptimizedParakeetASR(num_threads=asr_threads)
                 self.asr_key = preset["asr"]
             # ASRウォームアップ（結果は捨てる）
             t = np.arange(16000, dtype=np.float32) / 16000.0
@@ -1325,12 +1312,6 @@ class VoiceChangerV2:
             messagebox.showerror(title, f"開けませんでした: {e}")
             return
         self._log(f"[{log_tag}] {filename} を開きました。{hint}")
-
-    def _open_hotwords(self):
-        self._open_config_file(
-            "hotwords.txt", "単語登録", "# 1行に1語、固有名詞を登録\n",
-            "単語登録", "保存後、停止→開始で反映されます",
-            example_file="hotwords.example.txt")
 
     def _open_replace_dict(self):
         self._open_config_file(
