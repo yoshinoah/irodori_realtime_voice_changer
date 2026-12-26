@@ -104,7 +104,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 | **`ステップ`（2 / 4）** | GPU 合成時の推論ステップ数（2 は速さ優先、4 は音質・読み精度寄り。CPU 時は 4 固定） |
 | **`マイク入力`** | 音声を取り込むマイクデバイスを選択 |
 | **`出力`** | 合成音声を流す出力先を選択（イヤホン、または VRChat 向け `CABLE Input`） |
-| **`デバイス更新`** | 停止中に押すとオーディオ機器を再スキャン（起動後に繋いだ Steam Link 等を反映） |
+| **`デバイス更新`** | 停止中に押すとオーディオ機器を再スキャン（起動後に繋いだ Steam Link 等を反映。動作中に押した場合は案内ダイアログを表示） |
 | **`VOICEVOX話者`＋`話者更新`** | VOICEVOX 選択時のみ有効。起動中の VOICEVOX から話者・スタイル一覧を再取得して選択 |
 | **`話し方`（Irodori-TTS専用）** | 声の雰囲気を 1 つ選択（VOICEVOX では無効）。下の `長文を追加` → `モード追加` / `削除` で自作プリセットも保存可能 |
 | **`声質コントロール`** | `声の高さ`（±6半音）・`話す速さ`（0.70x〜1.40x）・`音量`（±12dB）を調整（※音量以外を変えると、特にCPU合成時にプツプツ音や声の破綻が起きる場合があります） |
@@ -183,7 +183,7 @@ config/            設定・固有名詞・置き換え辞書・読み辞書・�
 
 1. `.venv-gui`（単一の仮想環境）を作成し、GUI・音声認識・音声合成の
    依存を導入する。版は開発PCで動作確認済みの組み合わせ
-   （NeMo 2.7.3 + transformers 5.27.1）に固定
+   （PyTorch <2.15 + NeMo 2.7.3 + transformers 5.27.1）に固定
 2. `third_party/Irodori-TTS` を取得する
 3. CPU用モデルGGUF（約1.76GB）を `models/` へ取得し、
    サイズとSHA-256を検証する
@@ -196,6 +196,10 @@ git clone <このリポジトリ> irodori-realtime-voice-changer
 cd irodori-realtime-voice-changer
 py -3.12 scripts\setup.py --torch-index-url https://download.pytorch.org/whl/cu126
 .venv-gui\Scripts\python.exe scripts\doctor.py
+# VOICEVOX専用セットアップ環境での確認
+.venv-gui\Scripts\python.exe scripts\doctor.py --voicevox-only
+# コアロジックの単体テスト実行（開発者向け）
+.venv-gui\Scripts\python.exe -m unittest discover -s tests
 ```
 
 CPU用プログラムをソースからビルドする場合は、
@@ -224,4 +228,4 @@ NOTICE.md を参照してください（CC BY 4.0の出典表記を含む）。
 
 ## 動作確認
 
-- Windows / Python 3.12 クリーン環境にて、セットアップからGUI起動・GPU合成・CPU合成まで動作確認済み。
+- Windows 11 / Python 3.12 クリーン環境（デスクトップ・ノートPC）にて、セットアップからGUI起動・GPU合成・CPU合成・VOICEVOX連携まで動作確認済み。
