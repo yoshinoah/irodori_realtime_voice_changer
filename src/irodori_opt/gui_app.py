@@ -23,6 +23,13 @@ from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 import numpy as np
 import sounddevice as sd
 
+from irodori_opt.audio_pipeline import (
+    AudioPlaybackBuffer,
+    VadSegmenter,
+    apply_pitch_speed,
+    list_audio_devices,
+    reinit_audio_devices,
+)
 from irodori_opt.integrations import (
     DEFAULT_READING_TEMPLATE,
     DEFAULT_REPLACE_TEMPLATE,
@@ -31,6 +38,7 @@ from irodori_opt.integrations import (
     send_vrc_chatbox,
     send_vrc_typing,
 )
+from irodori_opt.speaker_store import SpeakerStore
 from irodori_opt.tts_cpu import VOICES_DIR, CpuTtsWorker, create_voice_file
 
 ## 配置場所
@@ -119,66 +127,6 @@ def split_clauses(text: str, by_sentence: bool = False) -> list[str]:
     return out
 
 
-## 音程を保った伸縮
-def _wsola_stretch(x: np.ndarray, speed: float) -> np.ndarray:
-    """WSOLAで長さだけ変える。speed>1で短く、<1で長くする。"""
-    x = np.asarray(x, dtype=np.float64)
-    target = int(round(len(x) / speed))
-    if abs(speed - 1.0) < 1e-6 or target <= 0:
-        return x.astype(np.float32)
-    if len(x) < 2048:
-        # 短すぎる断片は線形補間で長さだけ合わせる
-        pos = np.linspace(0, len(x) - 1, target)
-        return np.interp(pos, np.arange(len(x)), x).astype(np.float32)
-    win, hop, tol = 1024, 256, 160
-    window = np.hanning(win)
-    out = np.zeros(target + win)
-    norm = np.zeros(target + win)
-    out[:win] += x[:win] * window
-    norm[:win] += window
-    out_pos = hop
-    ana_pos = hop * speed
-    overlap = min(win - hop, 384)
-    from numpy.lib.stride_tricks import sliding_window_view
-    while out_pos + win < len(out) and ana_pos + win < len(x):
-        expected = int(round(ana_pos))
-        ref = out[out_pos:out_pos + overlap].copy()
-        n = norm[out_pos:out_pos + overlap]
-        ref = np.where(n > 1e-3, ref / np.maximum(n, 1e-3), 0.0)
-        lo = max(0, expected - tol)
-        hi = min(len(x) - win, expected + tol)
-        if hi <= lo:
-            break
-        cand = sliding_window_view(x[lo:hi + overlap], overlap)
-        ref_e = np.sqrt(np.sum(ref * ref)) + 1e-9
-        cand_e = np.sqrt(np.sum(cand * cand, axis=1)) + 1e-9
-        best = lo + int(np.argmax((cand @ ref) / (cand_e * ref_e)))
-        out[out_pos:out_pos + win] += x[best:best + win] * window
-        norm[out_pos:out_pos + win] += window
-        out_pos += hop
-        ana_pos += hop * speed
-    out, norm = out[:target], norm[:target]
-    out = np.where(norm > 1e-3, out / np.maximum(norm, 1e-3), out)
-    return out.astype(np.float32)
-
-
-## 声の高さと話す速さ
-def _apply_pitch_speed(a48: np.ndarray, pitch_semi: float,
-                       speed: float, out_sr: int) -> np.ndarray:
-    """高さはリサンプル+伸縮で長さを戻し、速さは伸縮だけで変える。"""
-    import soxr
-    ratio = 2 ** (pitch_semi / 12)
-    if abs(ratio - 1.0) > 1e-6:
-        y = soxr.resample(a48, int(48000 * ratio), 48000,
-                          quality="HQ").astype(np.float32)
-    else:
-        y = a48
-    y = _wsola_stretch(y, speed / ratio)
-    if out_sr != 48000:
-        y = soxr.resample(y, 48000, out_sr, quality="HQ").astype(np.float32)
-    return y
-
-
 ## 画面本体
 class VoiceChangerV2:
     def __init__(self, root: tk.Tk):
@@ -201,6 +149,7 @@ class VoiceChangerV2:
         self._vrc_typing_on = True
         self.replace_dict = ReplaceDictionary(ROOT / "config" / "replace.txt")
         self.reading_dict = ReplaceDictionary(ROOT / "config" / "reading.txt")
+        self.speaker_store = SpeakerStore(SPEAKERS_DIR, VOICES_DIR, SPEAKER_IMAGES_DIR)
         self.tts_key: tuple | None = None
         self.running = False
         self.loading = False
@@ -227,30 +176,7 @@ class VoiceChangerV2:
     ## デバイス一覧
     @staticmethod
     def _devices():
-        # 同じ機器がMME/WASAPI/WDM-KS等で重複するため、機器名ごとに
-        # 1つだけ残す。番号は機器の追加でずれるので表示・保存に使わない。
-        # コールバック＋ステレオ出力でWASAPIを安定動作させる（機器の既定レートで再生・フル名）。
-        # WDM-KSは低レベルAPIで仮想ドライバとの不整合・別名重複が多いため除外する。
-        rank = {"Windows WASAPI": 0, "Windows DirectSound": 1, "MME": 2}
-        devs, apis = sd.query_devices(), sd.query_hostapis()
-        best_in, best_out = {}, {}
-        for i, d in enumerate(devs):
-            api = apis[d["hostapi"]]["name"]
-            if api == "Windows WDM-KS":
-                continue
-            key = f"{d['name']} ({api})"
-            item = (rank.get(api, 4), i, d["name"], key)
-            # MMEは名前を31文字で切るため、先頭31文字で同じ機器とみなす。
-            group = d["name"][:31]
-            if d["max_input_channels"] > 0:
-                if group not in best_in or item < best_in[group]:
-                    best_in[group] = item
-            if d["max_output_channels"] > 0:
-                if group not in best_out or item < best_out[group]:
-                    best_out[group] = item
-        ins = [(i, label, key) for _r, i, label, key in best_in.values()]
-        outs = [(i, label, key) for _r, i, label, key in best_out.values()]
-        return ins, outs
+        return list_audio_devices()
 
     ## 画面組み立て
     def _build_ui(self):
@@ -709,11 +635,7 @@ class VoiceChangerV2:
         selected = (self._device_key(self.inputs, self.in_combo),
                     self._device_key(self.outputs, self.out_combo))
         if not self.running and not self.loading:
-            try:
-                sd._terminate()
-                sd._initialize()
-            except Exception:
-                pass
+            reinit_audio_devices()
         self.inputs, self.outputs = self._devices()
         for combo, items, saved in ((self.in_combo, self.inputs, selected[0]),
                                     (self.out_combo, self.outputs, selected[1])):
@@ -878,23 +800,7 @@ class VoiceChangerV2:
 
     ## 話者登録
     def _speaker_names(self) -> list[str]:
-        found = {p.stem for p in SPEAKERS_DIR.glob("*.pt")} | {
-            p.name.replace(".voice.gguf", "")
-            for p in VOICES_DIR.glob("*.voice.gguf")
-            if not p.name.startswith("tmp-voice-")}
-        order_file = SPEAKERS_DIR / "order.txt"
-        order = []
-        if order_file.is_file():
-            order = [ln.strip() for ln in
-                     order_file.read_text(encoding="utf-8").splitlines()
-                     if ln.strip() in found]
-        names = order + sorted(found - set(order))
-        try:
-            SPEAKERS_DIR.mkdir(parents=True, exist_ok=True)
-            order_file.write_text("\n".join(names) + "\n", encoding="utf-8")
-        except OSError:
-            pass
-        return names
+        return self.speaker_store.list_names()
 
     def _refresh_speakers(self, select_name: str | None = None):
         names = self._speaker_names()
@@ -925,13 +831,7 @@ class VoiceChangerV2:
             threading.Thread(target=reload_cpu, daemon=True).start()
 
     def _speaker_image_path(self, name: str) -> Path | None:
-        # speaker_images/ を優先し、speakers/ 内の画像にも対応
-        for folder in (SPEAKER_IMAGES_DIR, SPEAKERS_DIR):
-            for ext in (".png", ".gif"):
-                p = folder / f"{name}{ext}"
-                if p.is_file():
-                    return p
-        return None
+        return self.speaker_store.image_path(name)
 
     def _refresh_speaker_tiles(self, names: list[str] | None = None):
         if names is None:
@@ -988,13 +888,7 @@ class VoiceChangerV2:
             filetypes=[("画像ファイル", "*.png *.gif"), ("すべてのファイル", "*.*")])
         if not img_file:
             return
-        SPEAKER_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-        dest = SPEAKER_IMAGES_DIR / f"{name}{Path(img_file).suffix.lower()}"
-        shutil.copyfile(img_file, dest)
-        for ext in (".png", ".gif"):
-            old = SPEAKERS_DIR / f"{name}{ext}"
-            if old.is_file():
-                old.unlink()
+        dest = self.speaker_store.save_image(name, img_file)
         self._refresh_speaker_tiles()
         self._log(f"[話者] 画像を保存 -> {dest.name}")
 
@@ -1004,47 +898,24 @@ class VoiceChangerV2:
         if not old:
             messagebox.showwarning("話者が未登録", "先に話者を登録してください。")
             return
-        new = simpledialog.askstring("名前を変更", "新しい名前:",
-                                     initialvalue=old, parent=self.root)
-        if not new or new == old:
+        new_raw = simpledialog.askstring("名前を変更", "新しい名前:",
+                                         initialvalue=old, parent=self.root)
+        if not new_raw or new_raw == old:
             return
-        new = re.sub(r'[\\/:*?"<>|\s]+', "_", new.strip())
-        targets = [
-            (SPEAKERS_DIR / f"{old}.pt", SPEAKERS_DIR / f"{new}.pt"),
-            (VOICES_DIR / f"{old}.voice.gguf", VOICES_DIR / f"{new}.voice.gguf"),
-            (SPEAKER_IMAGES_DIR / f"{old}.png", SPEAKER_IMAGES_DIR / f"{new}.png"),
-            (SPEAKER_IMAGES_DIR / f"{old}.gif", SPEAKER_IMAGES_DIR / f"{new}.gif"),
-            (SPEAKERS_DIR / f"{old}.png", SPEAKERS_DIR / f"{new}.png"),
-            (SPEAKERS_DIR / f"{old}.gif", SPEAKERS_DIR / f"{new}.gif"),
-        ]
-        if any(dst.exists() for _src, dst in targets):
-            messagebox.showwarning("名前を変更", "その名前は既に使われています。")
+        try:
+            new = self.speaker_store.rename(old, new_raw)
+        except ValueError as e:
+            messagebox.showwarning("名前を変更", str(e))
             return
-        for src, dst in targets:
-            if src.is_file():
-                src.rename(dst)
-        order_file = SPEAKERS_DIR / "order.txt"
-        if order_file.is_file():
-            lines = [new if ln.strip() == old else ln.strip()
-                     for ln in order_file.read_text(encoding="utf-8").splitlines()
-                     if ln.strip()]
-            order_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if new == old:
+            return
         self._refresh_speakers(select_name=new)
         self._log(f"[話者] 名前を変更 -> {new}")
 
     def _move_speaker(self, delta: int):
-        names = self._speaker_names()
-        name = self.spk_var.get()
-        if name not in names:
-            return
-        i = names.index(name)
-        j = i + delta
-        if j < 0 or j >= len(names):
-            return
-        names[i], names[j] = names[j], names[i]
-        (SPEAKERS_DIR / "order.txt").write_text(
-            "\n".join(names) + "\n", encoding="utf-8")
-        self._refresh_speaker_tiles(names)
+        names = self.speaker_store.move(self.spk_var.get(), delta)
+        if names is not None:
+            self._refresh_speaker_tiles(names)
 
     def _on_delete_speaker(self):
         name = self.spk_var.get()
@@ -1052,20 +923,7 @@ class VoiceChangerV2:
             return
         if not messagebox.askyesno("削除", f"話者「{name}」を削除しますか？"):
             return
-        for path in (SPEAKERS_DIR / f"{name}.pt",
-                     VOICES_DIR / f"{name}.voice.gguf",
-                     SPEAKER_IMAGES_DIR / f"{name}.png",
-                     SPEAKER_IMAGES_DIR / f"{name}.gif",
-                     SPEAKERS_DIR / f"{name}.png",
-                     SPEAKERS_DIR / f"{name}.gif"):
-            if path.is_file():
-                path.unlink()
-        order_file = SPEAKERS_DIR / "order.txt"
-        if order_file.is_file():
-            lines = [ln.strip() for ln in
-                     order_file.read_text(encoding="utf-8").splitlines()
-                     if ln.strip() and ln.strip() != name]
-            order_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.speaker_store.delete(name)
         self.spk_var.set("")
         self._refresh_speakers()
         self._log(f"[話者] 削除 -> {name}")
@@ -1308,41 +1166,14 @@ class VoiceChangerV2:
 
         in_sr = int(sd.query_devices(in_dev, "input").get("default_samplerate", 48000))
         out_sr = int(sd.query_devices(out_dev, "output").get("default_samplerate", 48000))
-        frame_ms = 20
-        frame_len = int(in_sr * frame_ms / 1000)
         self._log(f"[動作中] マイク={in_sr}Hz 出力={out_sr}Hz 閾値={self._thresh:.3f} 無音={self._silence_ms}ms")
 
         ## 音声再生（WASAPIはTkinterメインスレッドで開始してCOM競合を避ける）
-        from collections import deque
         out_info = sd.query_devices(out_dev, "output")
-        out_ch = 2 if int(out_info.get("max_output_channels", 1)) >= 2 else 1
-        buf_q: deque[np.ndarray] = deque()
-        buf_lock = threading.Lock()
-        cur = [np.zeros(0, dtype=np.float32)]
-
-        def out_cb(outdata, frames, _time_info, _status):
-            filled = 0
-            with buf_lock:
-                while filled < frames:
-                    if len(cur[0]) == 0:
-                        if not buf_q:
-                            break
-                        cur[0] = buf_q.popleft()
-                    take = min(frames - filled, len(cur[0]))
-                    seg = cur[0][:take]
-                    cur[0] = cur[0][take:]
-                    if out_ch == 2:
-                        outdata[filled:filled + take, 0] = seg
-                        outdata[filled:filled + take, 1] = seg
-                    else:
-                        outdata[filled:filled + take, 0] = seg
-                    filled += take
-            if filled < frames:
-                outdata[filled:] = 0.0
-
+        play_buf = AudioPlaybackBuffer(int(out_info.get("max_output_channels", 1)))
         self.out_stream = sd.OutputStream(
-            device=out_dev, samplerate=out_sr, channels=out_ch,
-            dtype="float32", callback=out_cb)
+            device=out_dev, samplerate=out_sr, channels=play_buf.channels,
+            dtype="float32", callback=lambda outdata, frames, _t, _s: play_buf.fill(outdata, frames))
         self.out_stream.start()
 
         def playback():
@@ -1352,13 +1183,9 @@ class VoiceChangerV2:
                 except queue.Empty:
                     continue
                 try:
-                    arr = _apply_pitch_speed(a48, self._pitch_semi,
-                                             self._speed, out_sr)
-                    arr = arr * (10 ** (self._out_gain_db / 20))
-                    arr = np.clip(arr, -1.0, 1.0).astype(np.float32)
-                    if len(arr):
-                        with buf_lock:
-                            buf_q.append(arr)
+                    arr = apply_pitch_speed(
+                        a48, self._pitch_semi, self._speed, out_sr, self._out_gain_db)
+                    play_buf.push(arr)
                 except Exception as e:
                     self._log(f"[再生エラー] {e}")
 
@@ -1399,78 +1226,37 @@ class VoiceChangerV2:
         threading.Thread(target=playback, daemon=True).start()
         threading.Thread(target=infer, daemon=True).start()
 
-        state = {"in_speech": False, "frames": [], "pre": [], "silence": 0,
-                 "last_voice": 0.0}
-        min_frames = int(200 // frame_ms)
-        max_frames = int(5000 // frame_ms)
-
         in_info = sd.query_devices(in_dev, "input")
         in_ch = 2 if int(in_info.get("max_input_channels", 1)) >= 2 else 1
-        in_buf = [np.zeros(0, dtype=np.float32)]
+        vad = VadSegmenter(
+            in_sr, in_ch,
+            on_utterance=self._enqueue_utt,
+            on_speech_start=lambda: self._set_vrc_typing(True),
+            on_speech_discard=lambda: self._set_vrc_typing(False),
+        )
 
-        ## マイク入力と無音判定（VAD）
-        def _process_frame(mono: np.ndarray):
-            rms = float(np.sqrt(np.mean(mono * mono) + 1e-12))
-            self.current_rms = rms
-            max_sil = max(1, self._silence_ms // frame_ms)
-            if rms >= self._thresh:
-                state["last_voice"] = time.perf_counter()
-                if not state["in_speech"]:
-                    state["in_speech"] = True
-                    self.is_speaking = True
-                    state["frames"] = list(state["pre"])
-                    self._set_vrc_typing(True)
-                state["frames"].append(mono)
-                state["silence"] = 0
-                if len(state["frames"]) >= max_frames:
-                    self._push_utt(state)
-            elif state["in_speech"]:
-                state["frames"].append(mono)
-                state["silence"] += 1
-                if state["silence"] >= max_sil:
-                    if len(state["frames"]) - state["silence"] >= min_frames:
-                        self._push_utt(state)
-                    else:
-                        self._set_vrc_typing(False)
-                    state["in_speech"] = False
-                    self.is_speaking = False
-                    state["frames"] = []
-                    state["silence"] = 0
-            else:
-                self.is_speaking = False
-                state["pre"].append(mono)
-                if len(state["pre"]) > 13:  # 260msプリロール
-                    state["pre"].pop(0)
-
-        def callback(indata, frames, time_info, status):
+        def callback(indata, _frames, _time_info, _status):
             if self.muted:
+                vad.reset_muted()
                 self.current_rms = 0.0
                 self.is_speaking = False
-                in_buf[0] = np.zeros(0, dtype=np.float32)
                 return
-            chunk = (indata.mean(axis=1).astype(np.float32)
-                     if in_ch > 1 else indata[:, 0].copy())
-            buf = np.concatenate([in_buf[0], chunk]) if len(in_buf[0]) else chunk
-            pos = 0
-            while pos + frame_len <= len(buf):
-                _process_frame(buf[pos:pos + frame_len].copy())
-                pos += frame_len
-            in_buf[0] = buf[pos:].copy() if pos < len(buf) else np.zeros(0, dtype=np.float32)
+            vad.feed(indata, thresh=self._thresh, silence_ms=self._silence_ms)
+            self.current_rms = vad.current_rms
+            self.is_speaking = vad.in_speech
 
         self.in_stream = sd.InputStream(
             device=in_dev, samplerate=in_sr, channels=in_ch, dtype="float32",
             callback=callback)
         self.in_stream.start()
 
-    def _push_utt(self, state):
-        arr = np.concatenate(state["frames"], axis=0)
+    def _enqueue_utt(self, arr: np.ndarray, last_voice: float):
         while self.utt_queue.qsize() >= 1:
             try:
                 self.utt_queue.get_nowait()
             except queue.Empty:
                 break
-        self.utt_queue.put((arr, state["last_voice"]))
-        state["frames"] = []
+        self.utt_queue.put((arr, last_voice))
 
     ## 合成と再生
     def _speak(self, text: str, speech_end_t: float | None, asr_ms: float):
