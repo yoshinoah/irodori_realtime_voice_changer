@@ -41,8 +41,8 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 | 項目 | 必要度 | 補足 |
 |---|---|---|
 | **Windows 10 / 11** | 必須 | 64bit環境 |
-| **Python 3.12** | 必須 | [python.org](https://www.python.org/) から 3.12 系を導入（VOICEVOX専用導入は Python 3.10 以上対応） |
-| **Git** | フル版のみ必須 | `SETUP.bat` で Irodori-TTS 本体の取得に使用（`SETUP_VOICEVOX_ONLY.bat` では不要） |
+| **Python 3.12** | 必須 | [python.org](https://www.python.org/) から 3.12 系を導入（CPU軽量構成・VOICEVOX専用は Python 3.10 以上対応） |
+| **Git** | フル構成のみ必須 | フル構成で Irodori-TTS 本体の取得に使用（CPU軽量構成・VOICEVOX専用では不要） |
 | **NVIDIA GPU（CUDA対応）** | GPU構成のみ必須 | CPU構成・VOICEVOX連携のみなら GPU 不要（VRAM 0 MB） |
 | **VB-Cable** | VRChat / Discord に流す場合 | 変換後の声をマイク入力として渡す仮想オーディオケーブル（[VB-Audio Virtual Cable](https://vb-audio.com/Cable/)） |
 | **VOICEVOX** | VOICEVOX連携を使う場合 | 音声合成に VOICEVOX を使う場合は、あらかじめ起動しておく（利用時は各キャラ規約のクレジット表記必須） |
@@ -50,11 +50,12 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 ### 2. インストール手順
 
 1. GitHubページ（https://github.com/yoshinoah/irodori_realtime_voice_changer）で **「Code」→「Download ZIP」** を選んでダウンロードし、好きな場所に展開（解凍）する（`git clone https://github.com/yoshinoah/irodori_realtime_voice_changer.git` でも可）
-2. 使いたい構成に合わせて、初回のみ以下のどちらかをダブルクリックする：
-   - **通常（Irodori-TTS ＋ VOICEVOX 両対応）**: **`SETUP.bat`** をダブルクリック
-   - **VOICEVOX のみ使う（超軽量導入）**: **`SETUP_VOICEVOX_ONLY.bat`** をダブルクリック（PyTorch・Irodori-TTS 本体・GGUF モデルを導入せず、約 30 秒でセットアップ完了）
+2. 初回のみ **`SETUP.bat`** をダブルクリックし、画面の案内に従って構成を 1 つ選ぶ（番号入力＋Enter）：
+   - **`[1] フル構成`**（NVIDIA GPU ＋ CPU ＋ VOICEVOX）
+   - **`[2] CPU軽量構成`**（Irodori CPU ＋ VOICEVOX / **PyTorch・Git 不要・VRAM 0**）
+   - **`[3] VOICEVOX専用`**（超軽量・約 30 秒 / **PyTorch・Git 不要**。※ `SETUP_VOICEVOX_ONLY.bat` から直接実行も可能）
 
-※ 初回セットアップと初回起動ではモデルをダウンロードします（ネットワーク接続が必要です）。
+※ セットアップ中に必要なモデル（ONNX 音声認識モデル等）もまとめて取得し、最後に自動で導入チェックを行います（ネットワーク接続が必要です）。
 
 ### 3. 起動したあとの声の出し方
 
@@ -129,7 +130,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 |---|---|---|
 | **GPU 構成**（認識 ONNX CPU ＋ 合成 GPU INT8） | **約 1.4 GB** | **約 600〜750 ms** |
 | **全 CPU 構成**（認識 ONNX CPU ＋ 合成 CPU） | **0 MB** | **約 600〜800 ms**（4スレッド時は ~900 ms 前後） |
-| **VOICEVOX 連携**（認識 ONNX CPU ＋ VOICEVOX） | **0 MB**（VOICEVOX CPU時） | **約 550〜850 ms**（VOICEVOX GPU時）/ 約 1,100〜1,500 ms（VOICEVOX CPU時） |
+| **VOICEVOX 連携**（認識 ONNX CPU ＋ VOICEVOX） | **0 MB**（VOICEVOX CPU時） | **約 450〜650 ms**（VOICEVOX GPU時）/ **約 800〜1,000 ms**（VOICEVOX CPU時） |
 | **チャット読み上げ**（手打ち送信 → 初音） | 構成に準拠 | **約 150〜300 ms** 程度（無音判定・音声認識なし） |
 
 ※ 測定環境: Windows 11 / Intel Core i7-13700K / NVIDIA RTX 4070 Ti（無音判定 220 ms 込み。音声認識単体は約 60〜90 ms）。文の長さや PC の性能によって前後します。
@@ -142,7 +143,7 @@ DeNA Parakeet-ja dialogue（音声認識）＋ Irodori-TTS / VOICEVOX（音声�
 
 - **C++ 製ランタイム（`sherpa-onnx`）＋ INT8 ONNX モデル**: DeNA Parakeet-ja dialogue を NeMo / PyTorch なしで実行できるよう ONNX 化・INT8 量子化（約 660 MB）し、モデル読込を約 1.5 秒、推論を **約 60〜90 ms** まで高速化
 - **VRAM 0 MB での常駐による大幅な省 VRAM 化**: 音声認識が GPU を一切消費しないため、GPU 音声合成を使う構成でも合計 VRAM を **約 2.6 GB → 約 1.4 GB** まで削減
-- **VOICEVOX 専用構成の脱 PyTorch**: 音声認識に PyTorch が不要になったことで、`SETUP_VOICEVOX_ONLY.bat` は PyTorch なし・約 30 秒で導入可能
+- **CPU軽量・VOICEVOX専用構成の脱 PyTorch**: 音声認識に PyTorch が不要になったことで、`SETUP.bat` の CPU軽量構成（Irodori CPU ＋ VOICEVOX）および VOICEVOX専用構成は PyTorch・Git なしで導入可能
 
 ### GPU 音声合成（PyTorch / VRAM 約 1.4 GB）
 
@@ -189,11 +190,13 @@ config/            設定・置き換え辞書・読み辞書・追加した話�
 
 1. `.venv-gui`（単一の仮想環境）を作成し、GUI・音声認識（`sherpa-onnx`）・
    音声合成の依存を導入する（フル構成は PyTorch <2.15 + transformers 5.27.1、
-   `--voicevox-only` は PyTorch 不要の軽量導入）
-2. `third_party/Irodori-TTS` を取得する
-3. CPU用モデルGGUF（約1.76GB）を `models/` へ取得し、
+   `--cpu-only` / `--voicevox-only` は PyTorch・Git 不要の軽量導入）
+2. フル構成時は `third_party/Irodori-TTS` を取得する
+3. フル構成・CPU軽量構成時は CPU用モデルGGUF（約1.76GB）を `models/` へ取得し、
    サイズとSHA-256を検証する
-4. CPU用プログラムを `bin/` へ取得する
+4. フル構成・CPU軽量構成時は CPU用プログラムを `bin/` へ取得する
+5. 音声認識用 ONNX INT8 モデル（約660MB）を事前取得し、導入モードを記録して
+   `scripts/doctor.py` で自己診断を実行する
 
 手動で実行する場合:
 
@@ -201,9 +204,11 @@ config/            設定・置き換え辞書・読み辞書・追加した話�
 git clone <このリポジトリ> irodori-realtime-voice-changer
 cd irodori-realtime-voice-changer
 py -3.12 scripts\setup.py --torch-index-url https://download.pytorch.org/whl/cu126
+# CPU軽量構成（PyTorch・Git不要）の場合:
+# py -3 scripts\setup.py --cpu-only
+# VOICEVOX専用（PyTorch・Git不要）の場合:
+# py -3 scripts\setup.py --voicevox-only
 .venv-gui\Scripts\python.exe scripts\doctor.py
-# VOICEVOX専用セットアップ環境での確認
-.venv-gui\Scripts\python.exe scripts\doctor.py --voicevox-only
 # コアロジックの単体テスト実行（開発者向け）
 .venv-gui\Scripts\python.exe -m unittest discover -s tests
 ```
